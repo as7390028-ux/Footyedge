@@ -29,7 +29,7 @@ Create a server API key with only the scopes required by the Appwrite SSR auth h
 
 ## Database
 
-Use Appwrite TablesDB for the structured football dataset. Create tables and indexes from `APPWRITE_SCHEMA.md`. Set permissions so there is no public access. Grant regular users read access only; all provider ingestion writes must happen from trusted server-side code.
+Use **Appwrite TablesDB only** for the structured football dataset. Create a database, then tables, typed columns and indexes from `APPWRITE_SCHEMA.md`. Set permissions so there is no public access. Grant approved members read access only; all provider ingestion writes must happen from trusted server-side code. Do not create legacy Collections/Documents.
 
 ## Environment variables
 
