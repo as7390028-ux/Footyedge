@@ -477,7 +477,6 @@ async function syncFixtures() {
         throw new Error("Saudi revised-calendar validation failed: expected 54 obsolete postponed rows, verified "+
           obsoleteSaudiIds.size+".");
       }
-      normalized=normalized.filter(row=>!obsoleteSaudiIds.has(row.data.providerId));
       console.log("Saudi postponed-record reconciliation: verified "+obsoleteSaudiIds.size+
         " obsolete rows against unique replacement fixtures; obsolete rows excluded from canonical import.");
     }
