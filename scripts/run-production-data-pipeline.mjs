@@ -105,7 +105,7 @@ async function persistLedger() {
   });
 }
 async function reserveRequest() {
-  if (!WRITE_ENABLED) return;
+  // Dry runs still consume provider quota, so ledger reservations are always persisted.
   if (runRequests >= RUN_CAP) throw new Error("RUN_BUDGET_REACHED");
   const observedUsed = Number.isFinite(ledger.observedRemaining)
     ? Math.max(0, Number(ledger.quotaLimit || DAILY_LIMIT) - ledger.observedRemaining) : 0;
