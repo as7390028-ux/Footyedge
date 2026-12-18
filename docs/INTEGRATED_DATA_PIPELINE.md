@@ -32,7 +32,8 @@ The pipeline first validates and syncs the 11 competition fixture lists. It then
 - Shot-level data, xG, xGOT and pitch coordinates
 - Lineups and confirmation status
 - Team match statistics
-- Player match statistics
+- Player match statistics and per-half player statistics
+- Team and player reference profiles
 - Momentum
 - Advanced team analytics
 - Advanced player analytics
@@ -40,7 +41,7 @@ The pipeline first validates and syncs the 11 competition fixture lists. It then
 - Heatmaps
 - Live snapshots for matches marked in progress
 
-Upcoming matches receive only the match summary; lineups are requested inside the 48-hour pre-kickoff window. In-progress matches receive match, lineup and live-snapshot refreshes. Completed matches receive the full enrichment set. Raw provider responses are retained in `raw_api_responses`; confirmed structured projections are also written to the existing events, shots, lineup, team-stat and player-stat tables.
+Upcoming matches receive only the match summary; lineups are requested inside the 48-hour pre-kickoff window. In-progress matches receive match, lineup and live-snapshot refreshes. Completed matches receive the full enrichment set. Team and player reference records are resolved from provider IDs. Raw provider responses are retained in `raw_api_responses`; structured projections are also written to the existing events, shots, lineup, team-stat and player-stat tables. Basic standings are calculated from completed 2026/27 results and explicitly marked as derived; the calculation does not claim to apply official competition-specific tie-break rules.
 
 Responses are cached by match and endpoint. Completed-match endpoint responses are treated as stable; upcoming match summaries and lineups refresh on a six-hour cache window, while live snapshots use a ten-minute cache. `ANALYTICS_UNAVAILABLE`, `HALVES_UNAVAILABLE` and endpoint-level `RESOURCE_NOT_FOUND` responses are recorded as availability outcomes rather than repeatedly retried.
 
@@ -58,4 +59,4 @@ The dry run writes only quota-accounting state; it does not write football compe
 
 ## Important
 
-The older fixture-only workflow is not the full ingestion path. Use the integrated pipeline for any future import. Do not launch multiple PitchAPI import workflows in parallel, because the shared daily quota ledger and concurrency protection apply to the integrated pipeline.
+The older fixture-only and preview workflow names are retained as aliases, but both now call the same integrated pipeline and share its concurrency group and quota ledger. Use the integrated workflow as the primary entry point. Do not launch unrelated PitchAPI workflows in parallel; other API-key consumers are reconciled only when the provider quota headers are observed.
