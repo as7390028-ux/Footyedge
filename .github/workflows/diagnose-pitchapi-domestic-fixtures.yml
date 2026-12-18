@@ -1,6 +1,11 @@
 name: Diagnose PitchAPI domestic fixture mappings
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/diagnose-pitchapi-domestic-fixtures.mjs"
+      - ".github/workflows/diagnose-pitchapi-domestic-fixtures.yml"
   workflow_dispatch:
 
 permissions:
@@ -11,9 +16,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  diagnose:
+  syntax:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
         with:
@@ -23,6 +27,19 @@ jobs:
           node-version: 22
       - name: Check diagnostic syntax
         run: node --check scripts/diagnose-pitchapi-domestic-fixtures.mjs
+
+  diagnose:
+    if: github.event_name == 'workflow_dispatch'
+    needs: syntax
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - name: Run read-only PitchAPI fixture diagnostics
         env:
           PITCHAPI_API_KEY: ${{ secrets.PITCHAPI_API_KEY }}
