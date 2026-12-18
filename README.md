@@ -23,7 +23,7 @@ All other leagues and seasons are out of scope. Historical datasets, if later ap
 ## Backend
 
 - Appwrite Authentication for invitation-only accounts and SSR sessions.
-- Appwrite TablesDB / Databases for football records.
+- Appwrite TablesDB (tables, columns, indexes and rows) for football records.
 - Appwrite Storage for generated match reports and approved assets.
 - Appwrite Functions may be used for scheduled/background ingestion if needed.
 - PitchAPI adapter for football data (provider IDs and endpoint contracts must be verified against the user's plan).
