@@ -34,9 +34,9 @@ const approved = [
   { key:"eredivisie", names:["eredivisie"], countries:["ned","nld","netherlands"] },
   { key:"saudi-pro-league", names:["saudi pro league"], countries:["ksa","sau","saudi arabia"] }
 ];
-// Verified against the official Saudi Pro League 2026/27 revised fixture calendar.
-// Kickoff times are converted from Saudi Arabia time (UTC+3) to UTC.
-// Match IDs are the stable PitchAPI IDs observed in the fixture preflight.
+// Official revised dates for the 54 postponed Saudi fixtures, verified against the SPL 2026/27 calendar.
+// These IDs identify obsolete postponed provider rows; their matching replacement rows are retained.
+// Dates are compared in UTC. Replacement kickoff times remain sourced from the current provider row.
 const SAUDI_RESCHEDULE_SOURCE = "https://images.spl.com.sa/image/private/fl_attachment/prd/m54jmnwpd2embhoz8bvb.pdf";
 const SAUDI_RESCHEDULED_KICKOFFS = Object.freeze({
   // Original 5 Nov round -> official Matchweek 13
@@ -438,7 +438,47 @@ async function syncFixtures() {
       "/matches?season="+encodeURIComponent(PROVIDER_SEASON)+"&status=all");
     const matches=unwrap(body,"matches");
     const seen=new Set();
-    const normalized=matches.map(item=>normalizeMatch(item,target,league));
+    let normalized=matches.map(item=>normalizeMatch(item,target,league));
+    if (target.key==="saudi-pro-league") {
+      const obsoleteSaudiIds=new Set();
+      for (const [obsoleteId,officialDateTime] of Object.entries(SAUDI_RESCHEDULED_KICKOFFS)) {
+        const obsolete=normalized.find(row=>row.data.providerId===obsoleteId);
+        if (!obsolete || !normalize(obsolete.data.status).includes("postponed")) {
+          throw new Error("Saudi revised-calendar validation failed: expected postponed record missing for "+obsoleteId+".");
+        }
+        const replacements=normalized.filter(row=>row.data.providerId!==obsoleteId &&
+          row.home.id===obsolete.home.id && row.away.id===obsolete.away.id);
+        if (replacements.length!==1) {
+          throw new Error("Saudi revised-calendar validation failed: expected exactly one replacement for "+obsoleteId+
+            ", found "+replacements.length+".");
+        }
+        const replacement=replacements[0];
+        const expectedDate=officialDateTime.slice(0,10);
+        const replacementDate=replacement.data.kickoffAt.slice(0,10);
+        if (normalize(replacement.data.status).includes("postponed") || replacementDate!==expectedDate) {
+          throw new Error("Saudi revised-calendar validation failed for "+obsoleteId+
+            ": replacement "+replacement.data.providerId+" does not match official date "+expectedDate+".");
+        }
+        obsoleteSaudiIds.add(obsoleteId);
+        console.log("EXCLUDED_OBSOLETE_POSTPONED_FIXTURE "+JSON.stringify({
+          providerMatchId:obsoleteId,
+          replacementProviderMatchId:replacement.data.providerId,
+          homeTeam:obsolete.home.name || obsolete.home.id,
+          awayTeam:obsolete.away.name || obsolete.away.id,
+          obsoleteStatus:obsolete.data.status,
+          replacementStatus:replacement.data.status,
+          officialRevisedDate:expectedDate,
+          replacementKickoffAt:replacement.data.kickoffAt
+        }));
+      }
+      if (obsoleteSaudiIds.size!==54) {
+        throw new Error("Saudi revised-calendar validation failed: expected 54 obsolete postponed rows, verified "+
+          obsoleteSaudiIds.size+".");
+      }
+      normalized=normalized.filter(row=>!obsoleteSaudiIds.has(row.data.providerId));
+      console.log("Saudi postponed-record reconciliation: verified "+obsoleteSaudiIds.size+
+        " obsolete rows against unique replacement fixtures; obsolete rows excluded from canonical import.");
+    }
     const expectedFormat=EXPECTED_DOMESTIC_FORMATS[target.key];
     if (expectedFormat) {
       const clubIds=new Set(normalized.flatMap(row=>[row.home.id,row.away.id]));
@@ -475,32 +515,6 @@ async function syncFixtures() {
         throw new Error("Competition fixture data anomaly for "+target.key+
           ". Refusing to import until every official home-away fixture is reconciled.");
       }
-    }
-    const mappedSaudiIds=new Set();
-    if (target.key==="saudi-pro-league") {
-      for (const row of normalized) {
-        const revisedKickoff=SAUDI_RESCHEDULED_KICKOFFS[row.data.providerId];
-        if (!revisedKickoff) continue;
-        const originalKickoffAt=row.data.kickoffAt;
-        row.data.kickoffAt=revisedKickoff;
-        // Correct the stale kickoff for every mapped fixture, but preserve live/finished
-        // provider states. Only replace the obsolete "postponed" label with "rescheduled".
-        if (normalize(row.data.status).includes("postponed")) row.data.status="rescheduled";
-        mappedSaudiIds.add(row.data.providerId);
-        console.log("RESCHEDULED_FIXTURE "+JSON.stringify({
-          providerMatchId:row.data.providerId,
-          homeTeam:row.home.name || row.home.id,
-          awayTeam:row.away.name || row.away.id,
-          originalKickoffAt,
-          revisedKickoffAt:revisedKickoff,
-          source:SAUDI_RESCHEDULE_SOURCE
-        }));
-      }
-      const missing=[...Object.keys(SAUDI_RESCHEDULED_KICKOFFS)].filter(id=>!mappedSaudiIds.has(id));
-      if (missing.length) {
-        throw new Error("Saudi revised-calendar validation failed; PitchAPI did not return all 54 expected match IDs: "+missing.join(", "));
-      }
-      console.log("Saudi revised calendar verified: "+mappedSaudiIds.size+"/54 fixtures remapped.");
     }
     const postponed=normalized.filter(row=>normalize(row.data.status).includes("postponed"));
     const rows=normalized.filter(row=>!normalize(row.data.status).includes("postponed"));
