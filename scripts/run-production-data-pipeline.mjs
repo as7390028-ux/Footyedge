@@ -36,8 +36,8 @@ const approved = [
 ];
 // Official revised dates for the 54 postponed Saudi fixtures, verified against the SPL 2026/27 calendar.
 // These IDs identify obsolete postponed provider rows; their matching replacement rows are retained.
+// Official source: https://images.spl.com.sa/image/private/fl_attachment/prd/m54jmnwpd2embhoz8bvb.pdf
 // Dates are compared in UTC. Replacement kickoff times remain sourced from the current provider row.
-const SAUDI_RESCHEDULE_SOURCE = "https://images.spl.com.sa/image/private/fl_attachment/prd/m54jmnwpd2embhoz8bvb.pdf";
 const SAUDI_RESCHEDULED_KICKOFFS = Object.freeze({
   // Original 5 Nov round -> official Matchweek 13
   "m_03Zo52":"2026-11-28T12:15:00.000Z",
