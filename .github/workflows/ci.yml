@@ -15,5 +15,6 @@ jobs:
           node-version: 22
       - run: npm install
       - run: node --check scripts/run-production-data-pipeline.mjs
+      - run: node --check scripts/audit-postponed-matches.mjs
       - run: npm run typecheck
       - run: npm run build
