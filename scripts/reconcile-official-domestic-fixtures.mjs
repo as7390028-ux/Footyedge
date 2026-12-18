@@ -63,22 +63,22 @@ function findTeam(match, side) {
   return team.name ?? team.short_name ?? "UNKNOWN";
 }
 function parseTffHtml(html) {
-  const decode = value => value.replace(/<br\\s*\\/?>/gi," ").replace(/<[^>]+>/g," ")
-    .replace(/&nbsp;|&#160;/gi," ").replace(/&amp;/gi,"&").replace(/&#39;|&apos;/gi,"\'")
-    .replace(/&quot;/gi,\'"\').replace(/&#(\\d+);/g,(_,n)=>String.fromCodePoint(Number(n)))
-    .replace(/\\s+/g," ").trim();
-  const clean = html.replace(/<script\\b[\\s\\S]*?<\\/script>/gi," ").replace(/<style\\b[\\s\\S]*?<\\/style>/gi," ");
-  const headingText = decode(clean.slice(0,Math.max(0,clean.search(/<table\\b/i))));
-  if (!/Trendyol\\s+S[üu]per\\s+Lig\\s+2026.{0,10}2027\\s+Sezonu\\s+Fikst[üu]r\\s+Listesi/i.test(decode(clean))) {
+  const decode = value => value.replace(/<br\s*\/?>/gi," ").replace(/<[^>]+>/g," ")
+    .replace(/&nbsp;|&#160;/gi," ").replace(/&amp;/gi,"&").replace(/&#39;|&apos;/gi,"'")
+    .replace(/&quot;/gi,'"').replace(/&#(\d+);/g,(_,n)=>String.fromCodePoint(Number(n)))
+    .replace(/\s+/g," ").trim();
+  const clean = html.replace(/<script\b[\s\S]*?<\/script>/gi," ").replace(/<style\b[\s\S]*?<\/style>/gi," ");
+  const headingText = decode(clean.slice(0,Math.max(0,clean.search(/<table\b/i))));
+  if (!/Trendyol\s+S[üu]per\s+Lig\s+2026.{0,10}2027\s+Sezonu\s+Fikst[üu]r\s+Listesi/i.test(decode(clean))) {
     throw new Error("TFF response does not identify the 2026/27 Süper Lig fixture list; refusing to parse another season.");
   }
   const turkishTeams = new Set(["galatasaray","caykur rizespor","gaziantep","istanbul basaksehir","genclerbirligi","goztepe","konyaspor","alanyaspor","corum","amed","erzurumspor","kasimpasa","fenerbahce","besiktas","eyupspor","samsunspor","trabzonspor","kocaelispor"]);
   const fixtures = [];
   let week = null;
-  for (const row of clean.matchAll(/<tr\\b[^>]*>([\\s\\S]*?)<\\/tr>/gi)) {
-    const cells = [...row[1].matchAll(/<t[dh]\\b[^>]*>([\\s\\S]*?)<\\/t[dh]>/gi)].map(cell=>decode(cell[1]));
+  for (const row of clean.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
+    const cells = [...row[1].matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)].map(cell=>decode(cell[1]));
     const rowText = cells.join(" ");
-    const heading = rowText.match(/(?:^|\\b)(\\d{1,2})\\s*\\.?\\s*Hafta\\b/i);
+    const heading = rowText.match(/(?:^|\b)(\d{1,2})\s*\.?\s*Hafta\b/i);
     if (heading) week = Number(heading[1]);
     if (!week) continue;
     const teamCells = cells.map(value=>({value,key:teamKey(value)})).filter(item=>turkishTeams.has(item.key));
