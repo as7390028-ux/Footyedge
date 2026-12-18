@@ -442,12 +442,38 @@ async function syncFixtures() {
     const expectedFormat=EXPECTED_DOMESTIC_FORMATS[target.key];
     if (expectedFormat) {
       const clubIds=new Set(normalized.flatMap(row=>[row.home.id,row.away.id]));
+      const directionalGroups=new Map();
+      for (const row of normalized) {
+        const key=row.home.id+" -> "+row.away.id;
+        if (!directionalGroups.has(key)) directionalGroups.set(key,[]);
+        directionalGroups.get(key).push({
+          providerMatchId:row.data.providerId,
+          home:row.home.name || row.home.id,
+          away:row.away.name || row.away.id,
+          kickoffAt:row.data.kickoffAt,
+          status:row.data.status
+        });
+      }
+      const repeatedDirectionalFixtures=[...directionalGroups.entries()]
+        .filter(([,rows])=>rows.length>1)
+        .map(([pair,rows])=>({pair,count:rows.length,fixtures:rows}));
       console.log(target.key+" provider format check: "+clubIds.size+" clubs, "+normalized.length+
-        " fixtures; expected "+expectedFormat.teams+" clubs and "+expectedFormat.matches+" fixtures.");
-      if (clubIds.size!==expectedFormat.teams || normalized.length!==expectedFormat.matches) {
-        throw new Error("Competition mapping/data anomaly for "+target.key+": expected "+expectedFormat.teams+
-          " clubs and "+expectedFormat.matches+" fixtures, received "+clubIds.size+" clubs and "+normalized.length+
-          " fixtures. Refusing to import until the provider league mapping is verified.");
+        " records, "+directionalGroups.size+" distinct home-away pairings, "+
+        repeatedDirectionalFixtures.length+" repeated directional pairings; expected "+
+        expectedFormat.teams+" clubs and "+expectedFormat.matches+" fixtures.");
+      if (clubIds.size!==expectedFormat.teams || normalized.length!==expectedFormat.matches ||
+          directionalGroups.size!==expectedFormat.matches || repeatedDirectionalFixtures.length>0) {
+        console.error("DOMESTIC_FIXTURE_ANOMALIES "+JSON.stringify({
+          competition:target.key,
+          expectedTeams:expectedFormat.teams,
+          expectedFixtures:expectedFormat.matches,
+          receivedTeams:clubIds.size,
+          receivedRecords:normalized.length,
+          distinctDirectionalPairings:directionalGroups.size,
+          repeatedDirectionalFixtures
+        }));
+        throw new Error("Competition fixture data anomaly for "+target.key+
+          ". Refusing to import until every official home-away fixture is reconciled.");
       }
     }
     const mappedSaudiIds=new Set();
