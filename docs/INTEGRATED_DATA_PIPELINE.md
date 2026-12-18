@@ -47,6 +47,15 @@ Responses are cached by match and endpoint. Completed-match endpoint responses a
 
 No missing metric is replaced with zero. Raw provider values and their original response payloads are preserved for audit and later metric-specific parsing.
 
+## Competition-format safety gate
+
+The pipeline now verifies the domestic competition format before any fixture writes:
+
+- Türkiye Süper Lig: 18 clubs and 306 fixtures for a double round-robin. The TFF's official 2026/27 regulations specify 18 clubs and a two-leg league format: https://www.tff.org/Resources/TFF/Documents/STATULER/2026-2027/2026-2027-sezonu-super-lig-musabakalari-statusu.pdf
+- Saudi Pro League: 18 clubs and 306 fixtures. The SPL's official 2026/27 fixture announcement confirms a 306-match, 34-round season: https://www.spl.com.sa/en/news/spl-announces-2026-27-rsl-fixture-schedule
+
+The 18 December 2026 provider preflight returned 468 Türkiye fixtures and 504 Saudi fixtures. Those counts do not match the official formats, so the integrated pipeline now stops with a clear error rather than importing potentially incorrect competition data. The provider league IDs/data must be resolved before any dry-run can pass or production import can be considered.
+
 ## Running it
 
 1. Open GitHub Actions.
