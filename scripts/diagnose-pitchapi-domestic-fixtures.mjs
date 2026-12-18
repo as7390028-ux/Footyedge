@@ -1,4 +1,4 @@
-const BASE = (process.env.PITCHAPI_BASE_URL || "https://api.pitchapi.dev/v1").replace(/\\/+$/, "");
+const BASE = (process.env.PITCHAPI_BASE_URL || "https://api.pitchapi.dev/v1").replace(/\/+$/, "");
 const KEY = process.env.PITCHAPI_API_KEY;
 const SEASON = "2026/2027";
 const TARGETS = [
@@ -7,7 +7,7 @@ const TARGETS = [
 ];
 let requests = 0;
 const norm = value => String(value ?? "").normalize("NFKD")
-  .replace(/[\\u0300-\\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  .replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 const pick = (...values) => values.find(value => value !== undefined && value !== null);
 const teamOf = (match, side) => {
   const team = pick(match?.[side + "_team"], match?.[side + "Team"], {});
@@ -61,7 +61,7 @@ function summarize(target, league, matches) {
     const kickoff = pick(match?.time_utc, match?.kickoff_at, match?.date);
     const parsed = kickoff ? new Date(kickoff) : null;
     if (parsed && !Number.isNaN(parsed.getTime())) {
-      const month = parsed.toISOString().slice(0, 7);
+  console.log("\n=== " + target.key + " ===");
       months[month] = (months[month] || 0) + 1;
       if (parsed < new Date("2026-07-01T00:00:00Z") || parsed >= new Date("2027-07-01T00:00:00Z")) {
         outsideSeason.push({ id, kickoff });
@@ -118,7 +118,7 @@ async function main() {
       norm(item.name) === target.name &&
       target.countries.map(norm).includes(norm(item.country_code ?? item.country))
     );
-    if (candidates.length !== 1) {
+  console.log("\nDiagnostic complete. PitchAPI requests attempted: " + requests +
       console.log(JSON.stringify({ competition: target.key, mapping: candidates.length === 0 ? "not found" : "ambiguous",
         candidates: candidates.map(item => ({ id: item.id, name: item.name, country: item.country_code ?? item.country ?? null })) }));
       continue;
