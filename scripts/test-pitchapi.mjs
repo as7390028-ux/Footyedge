@@ -122,11 +122,9 @@ async function main() {
     const seasons = Array.isArray(found.seasons)
       ? found.seasons.map(getSeasonLabel).filter(Boolean).map(String)
       : [];
-    // Europe and other autumn-to-spring leagues use 2026/2027.
-    // Calendar-year competitions use 2026 for Football Lab's 2026/27 window.
-    const seasonCandidates = seasons.filter((season) =>
-      ["2026/2027", "2026/27", "2026"].includes(season)
-    );
+    // Match the production importer exactly: it requires the provider season label 2026/2027.
+    // Do not accept alternate labels here, or this test could pass while production import fails.
+    const seasonCandidates = seasons.filter((season) => season === "2026/2027");
     const hasActiveSeason = seasonCandidates.length > 0;
     if (hasActiveSeason) seasonReady += 1;
 
