@@ -1,4 +1,4 @@
-const baseUrl = (process.env.PITCHAPI_BASE_URL || "https://api.pitchapi.dev/v1").replace(/\\/+$/, "");
+const baseUrl = (process.env.PITCHAPI_BASE_URL || "https://api.pitchapi.dev/v1").replace(/\/+$/, "");
 const apiKey = process.env.PITCHAPI_API_KEY;
 
 if (!apiKey) {
@@ -22,7 +22,7 @@ const approved = [
 
 const normalize = (value) => String(value ?? "")
   .normalize("NFKD")
-  .replace(/[\\u0300-\\u036f]/g, "")
+  .replace(/[\u0300-\u036f]/g, "")
   .toLowerCase()
   .replace(/[^a-z0-9]+/g, " ")
   .trim();
