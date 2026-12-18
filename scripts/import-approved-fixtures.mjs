@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { Client, TablesDB } from "node-appwrite";
 
@@ -10,6 +11,7 @@ const DATABASE_ID = process.env.APPWRITE_DATABASE_ID;
 const SEASON = "2026/27";
 const PROVIDER_SEASON = "2026/2027";
 const PROVIDER = "pitchapi";
+const FIXTURE_EXCLUSIONS = JSON.parse(readFileSync(new URL("../src/lib/domestic-fixture-exclusions.json", import.meta.url), "utf8"));
 const CONCURRENCY = 2;
 const MAX_RETRIES = 3;
 const TIMEOUT_MS = 25000;
@@ -170,6 +172,26 @@ async function main() {
     });
     return {target,league,rows};
   });
+
+  // Explicit user-approved exclusion registry: these provider IDs never enter the import set.
+  for (const item of fetched) {
+    const blockedIds=FIXTURE_EXCLUSIONS.competitions[item.target.key] || [];
+    if (blockedIds.length) {
+      const blockedSet=new Set(blockedIds);
+      const present=item.rows.filter(row=>blockedSet.has(row.data.providerId));
+      if (present.length!==blockedSet.size) {
+        const presentIds=new Set(present.map(row=>row.data.providerId));
+        const missing=blockedIds.filter(id=>!presentIds.has(id));
+        throw new Error("Domestic exclusion registry mismatch for "+item.target.key+": expected "+blockedSet.size+
+          " blocked IDs, found "+present.length+"; missing="+missing.join(", "));
+      }
+      item.rows=item.rows.filter(row=>!blockedSet.has(row.data.providerId));
+      console.log("EXCLUDED_VERIFIED_DOMESTIC_FIXTURES "+JSON.stringify({competition:item.target.key,count:present.length,providerMatchIds:blockedIds}));
+    }
+    const postponed=item.rows.filter(row=>normalize(row.data.status).includes("postponed"));
+    item.rows=item.rows.filter(row=>!normalize(row.data.status).includes("postponed"));
+    if (postponed.length) console.log("EXCLUDED_POSTPONED_FIXTURES "+JSON.stringify({competition:item.target.key,count:postponed.length,providerMatchIds:postponed.map(row=>row.data.providerId)}));
+  }
 
   // Fail closed: quarantine domestic feeds unless they contain exactly one home and one away fixture per opponent.
   const domesticExpected = { "super-lig": { teams:18, fixtures:306 }, "saudi-pro-league": { teams:18, fixtures:306 } };
