@@ -1,10 +1,27 @@
 # Football Lab
 
-Private, invitation-only football analytics platform.
+A private, invitation-only football intelligence platform for the **2026/27 season**. The interface uses a monochrome black-and-white visual system and is designed for desktop and mobile.
 
-## Approved production data scope
+## Product modules
 
-**Only the 2026/27 season** and these 11 competitions may enter production:
+- Command centre dashboard
+- Live centre, fixtures and results
+- Competition standings
+- Team analytics and player intelligence
+- Match centre: events, lineups, shot maps, xG/xGOT and team/player statistics
+- Player comparison and scouting
+- Team comparison and tactical analysis
+- Forecast Lab for educational statistical forecasts, including uncertainty and model explanations
+- Model performance and validation
+- Data quality, source freshness and ingestion monitoring
+- Private settings and access management
+- Match report exports: PDF, XLSX and CSV
+
+A module must show an explicit unavailable/empty state until verified data exists. Never fabricate match scores, player metrics, model outputs, or provider availability.
+
+## Production data allowlist
+
+Only the **2026/27 season** and these 11 competitions may be imported, queried, displayed or exported:
 
 1. Premier League
 2. La Liga
@@ -18,33 +35,53 @@ Private, invitation-only football analytics platform.
 10. Netherlands Eredivisie
 11. Saudi Pro League
 
-All other leagues and seasons are out of scope. Historical datasets, if later approved for internal model research, must be isolated from production and never shown as 2026/27 data.
+No other leagues or seasons may enter production. Historical data, if separately approved for internal model research, must be isolated from production and never represented as 2026/27 data. Provider season identifiers and season boundaries must be verified per competition; do not assume a single date convention for every league.
 
-## Backend
+## Access and security
 
-- Appwrite Authentication for invitation-only accounts and SSR sessions.
-- Appwrite TablesDB (tables, columns, indexes and rows) for football records.
-- Appwrite Storage for generated match reports and approved assets.
-- Appwrite Functions may be used for scheduled/background ingestion if needed.
-- PitchAPI adapter for football data (provider IDs and endpoint contracts must be verified against the user's plan).
+- Entire website is private, not just the admin area.
+- No public registration or self-service sign-up.
+- Only owner-invited accounts with approved roles can access private routes.
+- Roles: Owner, Administrator, Analyst, Scout, Viewer.
+- Authorization must be enforced server-side on every protected page and API.
+- Appwrite TablesDB permissions must deny public access.
+- Use server-only API keys; never expose secrets in client bundles.
+- Include session protection, rate limiting, audit trails and account revocation.
+- Fail closed when authentication or authorization configuration is missing.
 
-## Security
+## Technology
 
-- Entire website is private and invitation-only; disable account creation/sign-ups in Appwrite Auth settings as well as blocking the app's sign-up handler.
-- Only owner-created/invited Appwrite users with one approved role label can enter the private route group.
-- Every protected page and API must enforce server-side authorization.
-- Appwrite collection/table permissions must deny public access.
-- API keys are server-only and must never be exposed to browser code.
-- The current access gate is intentionally fail-closed until Appwrite SSR authentication and invitation checks are implemented and tested.
+- Next.js App Router, React and TypeScript
+- Tailwind CSS and Lucide icons
+- Appwrite Authentication and SSR sessions
+- Appwrite TablesDB for structured football data
+- Appwrite Storage for generated reports
+- PitchAPI as the football data provider
 
-## Setup
+## Data engineering requirements
 
-1. Add a Web platform in Appwrite for `localhost` and later the production hostname.
+- Validate competition and season allowlists immediately before every database write and every production read.
+- Preserve provider IDs, raw source payloads, source timestamps and import provenance.
+- Keep provider-supplied metrics distinct from independently calculated metrics.
+- Track unavailable fields rather than filling them with guessed values.
+- Support pagination, incremental sync, idempotent upserts, caching, bounded concurrency, retry/backoff and request-budget logging.
+- Respect provider rate limits and Retry-After headers.
+- Avoid repeated per-match requests when cached or bulk resources can be reused.
+
+## Local setup
+
+1. Install Node.js 22 or newer.
 2. Copy `.env.example` to `.env.local`.
-3. Set the Appwrite endpoint and project ID.
-4. Create the Appwrite database/tables described in `docs/APPWRITE_SCHEMA.md`.
-5. Add a server-only API key with only the required scopes; never commit it.
-6. Install dependencies with `npm install`.
+3. Configure the Appwrite endpoint, project ID and server-only API key.
+4. Create the TablesDB database and tables using the current setup guide.
+5. Configure PitchAPI credentials as server-side environment variables or GitHub Actions secrets.
+6. Run `npm install`.
 7. Run `npm run dev`.
 
-Do not commit API keys, database credentials, or authentication secrets.
+## Current implementation status
+
+The current branch contains the redesigned monochrome dashboard shell and an initial invitation-only route gate. The dashboard intentionally shows **not connected / no verified data** states. Appwrite project setup, role provisioning, PitchAPI season mapping, production ingestion, export generation and full module implementations still require integration and verification. A committed file or a green-looking UI is not proof that live data or backend services are connected.
+
+## Development branch
+
+Work is maintained on `build/football-lab-foundation`. Do not merge into `main` without explicit owner approval.
