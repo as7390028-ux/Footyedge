@@ -87,8 +87,10 @@ export function canWrite(role: FootballLabRole): boolean {
 }
 
 export function validateRecordScope(tableKey: string, data: Record<string, unknown>) {
-  if (typeof data.providerId === "string" && isQuarantinedMatchId(data.providerId)) {
-    throw new Error(`Provider match ${data.providerId} is explicitly excluded from production.`);
+  const relatedMatchId = typeof data.providerId === "string" ? data.providerId :
+    typeof data.matchId === "string" ? data.matchId : null;
+  if (relatedMatchId && isQuarantinedMatchId(relatedMatchId)) {
+    throw new Error(`Provider match ${relatedMatchId} is explicitly excluded from production.`);
   }
   for (const field of RESERVED_FIELDS) {
     if (field in data) throw new Error(`The field ${field} is managed by Appwrite.`);
