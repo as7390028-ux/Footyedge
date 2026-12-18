@@ -4,6 +4,7 @@ import {
   ADMIN_ONLY_TABLES, canWrite, getAuthenticatedMember, getTablesDB,
   resolveTableId, validateRecordScope, auditData
 } from "@/lib/appwrite/tablesdb";
+import { isQuarantinedMatchId } from "@/lib/competitions";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -34,6 +35,9 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ ta
     const row = await tablesDB.getRow({ databaseId, tableId: target.tableId, rowId: target.rowId });
     if (row.competitionKey === "super-lig" || row.competitionKey === "saudi-pro-league") {
       return jsonError("This competition is temporarily quarantined pending official 2026/27 fixture reconciliation.", 423);
+    }
+    if (typeof row.providerId === "string" && isQuarantinedMatchId(row.providerId)) {
+      return jsonError("This provider match is explicitly excluded from production data.", 423);
     }
     return NextResponse.json({ ok: true, row });
   } catch {
