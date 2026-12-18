@@ -483,6 +483,7 @@ async function syncFixtures() {
     if (expectedFormat) {
       const clubIds=new Set(normalized.flatMap(row=>[row.home.id,row.away.id]));
       const directionalGroups=new Map();
+      const perTeamCounts=new Map();
       for (const row of normalized) {
         const key=row.home.id+" -> "+row.away.id;
         if (!directionalGroups.has(key)) directionalGroups.set(key,[]);
@@ -493,27 +494,44 @@ async function syncFixtures() {
           kickoffAt:row.data.kickoffAt,
           status:row.data.status
         });
+        for (const [team,side] of [[row.home,"home"],[row.away,"away"]]) {
+          if (!perTeamCounts.has(team.id)) perTeamCounts.set(team.id,{
+            teamId:team.id,teamName:team.name || team.id,home:0,away:0,total:0
+          });
+          const counts=perTeamCounts.get(team.id);
+          counts[side]++;
+          counts.total++;
+        }
       }
       const repeatedDirectionalFixtures=[...directionalGroups.entries()]
         .filter(([,rows])=>rows.length>1)
         .map(([pair,rows])=>({pair,count:rows.length,fixtures:rows}));
+      const expectedPerSide=expectedFormat.teams-1;
+      const invalidTeamCounts=[...perTeamCounts.values()]
+        .filter(row=>row.home!==expectedPerSide || row.away!==expectedPerSide || row.total!==expectedPerSide*2)
+        .sort((a,b)=>a.teamName.localeCompare(b.teamName));
       console.log(target.key+" provider format check: "+clubIds.size+" clubs, "+normalized.length+
         " records, "+directionalGroups.size+" distinct home-away pairings, "+
-        repeatedDirectionalFixtures.length+" repeated directional pairings; expected "+
-        expectedFormat.teams+" clubs and "+expectedFormat.matches+" fixtures.");
+        repeatedDirectionalFixtures.length+" repeated directional pairings, "+
+        invalidTeamCounts.length+" clubs with invalid home/away counts; expected "+
+        expectedFormat.teams+" clubs, "+expectedFormat.matches+" fixtures and "+
+        expectedPerSide+" home plus "+expectedPerSide+" away per club.");
       if (clubIds.size!==expectedFormat.teams || normalized.length!==expectedFormat.matches ||
-          directionalGroups.size!==expectedFormat.matches || repeatedDirectionalFixtures.length>0) {
+          directionalGroups.size!==expectedFormat.matches || repeatedDirectionalFixtures.length>0 ||
+          perTeamCounts.size!==expectedFormat.teams || invalidTeamCounts.length>0) {
         console.error("DOMESTIC_FIXTURE_ANOMALIES "+JSON.stringify({
           competition:target.key,
           expectedTeams:expectedFormat.teams,
           expectedFixtures:expectedFormat.matches,
+          expectedHomeAwayPerTeam:{home:expectedPerSide,away:expectedPerSide},
           receivedTeams:clubIds.size,
           receivedRecords:normalized.length,
           distinctDirectionalPairings:directionalGroups.size,
-          repeatedDirectionalFixtures
+          repeatedDirectionalFixtures,
+          invalidTeamCounts
         }));
         throw new Error("Competition fixture data anomaly for "+target.key+
-          ". Refusing to import until every official home-away fixture is reconciled.");
+          ". Refusing to import until every club has the official home-away fixture balance.");
       }
     }
     const postponed=normalized.filter(row=>normalize(row.data.status).includes("postponed"));
