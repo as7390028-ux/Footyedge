@@ -88,7 +88,8 @@ export function canWrite(role: FootballLabRole): boolean {
 
 export function validateRecordScope(tableKey: string, data: Record<string, unknown>) {
   const relatedMatchId = typeof data.providerId === "string" ? data.providerId :
-    typeof data.matchId === "string" ? data.matchId : null;
+    typeof data.matchId === "string" ? data.matchId :
+    data.entityType === "match-endpoint" && typeof data.entityId === "string" ? data.entityId : null;
   if (relatedMatchId && isQuarantinedMatchId(relatedMatchId)) {
     throw new Error(`Provider match ${relatedMatchId} is explicitly excluded from production.`);
   }
