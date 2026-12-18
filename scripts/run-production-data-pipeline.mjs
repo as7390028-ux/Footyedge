@@ -361,18 +361,21 @@ async function syncFixtures() {
       "/matches?season="+encodeURIComponent(PROVIDER_SEASON)+"&status=all");
     const matches=unwrap(body,"matches");
     const seen=new Set();
-    const rows=matches.map(item=>{
-      const row=normalizeMatch(item,target,league);
+    const normalized=matches.map(item=>normalizeMatch(item,target,league));
+    const postponed=normalized.filter(row=>normalize(row.data.status).includes("postponed"));
+    const rows=normalized.filter(row=>!normalize(row.data.status).includes("postponed"));
+    for (const row of rows) {
       teamIdsToFetch.add(row.home.id); teamIdsToFetch.add(row.away.id);
       if (seen.has(row.data.providerId)) throw new Error("Duplicate fixture ID in "+target.key);
       seen.add(row.data.providerId);
-      return row;
-    });
-    all.push({target,league,rows});
+    }
+    console.log(target.key+": excluded "+postponed.length+" permanently postponed fixture(s) from production sync.");
+    all.push({target,league,rows,postponedCount:postponed.length});
   }
   const total=all.reduce((n,item)=>n+item.rows.length,0);
   console.log("Validated "+total+" fixtures across "+all.length+" approved competitions.");
-  console.log("Competition counts: "+all.map(x=>x.target.key+"="+x.rows.length).join(", "));
+  console.log("Competition counts (postponed excluded): "+all.map(x=>x.target.key+"="+x.rows.length).join(", "));
+  console.log("Postponed fixtures excluded: "+all.reduce((n,item)=>n+item.postponedCount,0));
   if (!WRITE_ENABLED) return {all,total};
   await saveRow("seasons","season-2026-27",{seasonKey:SEASON,active:true});
   const teamsSeen=new Set(), membershipsSeen=new Set();
