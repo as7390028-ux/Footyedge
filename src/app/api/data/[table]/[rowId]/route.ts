@@ -37,7 +37,8 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ ta
       return jsonError("This competition is temporarily quarantined pending official 2026/27 fixture reconciliation.", 423);
     }
     const relatedMatchId = typeof row.providerId === "string" ? row.providerId :
-      typeof row.matchId === "string" ? row.matchId : null;
+      typeof row.matchId === "string" ? row.matchId :
+      row.entityType === "match-endpoint" && typeof row.entityId === "string" ? row.entityId : null;
     if (relatedMatchId && isQuarantinedMatchId(relatedMatchId)) {
       return jsonError("This provider match is explicitly excluded from production data.", 423);
     }
