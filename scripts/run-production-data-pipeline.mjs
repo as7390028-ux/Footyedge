@@ -225,6 +225,42 @@ function arrayAt(data,names) {
 }
 function num(v) { return typeof v==="number" && Number.isFinite(v) ? v : undefined; }
 function str(v) { return typeof v==="string" && v.length ? v : undefined; }
+function collectReferenceIds(match,endpointKey,result) {
+  const data=result?.data ?? result;
+  if (endpointKey==="events") {
+    for (const item of arrayAt(data,["events"])) {
+      if (str(item.team_id)) teamIdsToFetch.add(item.team_id);
+      if (str(item.player?.id)) playerIdsToFetch.add(item.player.id);
+      if (str(item.sub_in_player?.id)) playerIdsToFetch.add(item.sub_in_player.id);
+    }
+  }
+  if (endpointKey==="shots") {
+    for (const item of arrayAt(data,["shots"])) {
+      if (str(item.team_id)) teamIdsToFetch.add(item.team_id);
+      if (str(item.player?.id)) playerIdsToFetch.add(item.player.id);
+    }
+  }
+  if (endpointKey==="player-stats" || endpointKey==="player-halves") {
+    for (const item of arrayAt(data,["players","player_stats"])) {
+      const playerId=str(item.player?.id) || str(item.player_id) || str(item.id);
+      if (playerId) playerIdsToFetch.add(playerId);
+      if (str(item.team_id)) teamIdsToFetch.add(item.team_id);
+    }
+  }
+  if (endpointKey==="lineups") {
+    for (const side of ["home","away"]) {
+      const sheet=data?.[side];
+      if (!sheet || typeof sheet!=="object") continue;
+      teamIdsToFetch.add(side==="home"?match.home.id:match.away.id);
+      for (const group of ["starters","substitutes","bench"]) {
+        for (const item of (Array.isArray(sheet[group])?sheet[group]:[])) {
+          const playerId=str(item.player?.id) || str(item.id);
+          if (playerId) playerIdsToFetch.add(playerId);
+        }
+      }
+    }
+  }
+}
 async function projectPayload(match,target,endpointKey,result) {
   const data=result?.data ?? result;
   if (endpointKey==="events") {
@@ -325,6 +361,7 @@ async function syncFixtures() {
     const seen=new Set();
     const rows=matches.map(item=>{
       const row=normalizeMatch(item,target,league);
+      teamIdsToFetch.add(row.home.id); teamIdsToFetch.add(row.away.id);
       if (seen.has(row.data.providerId)) throw new Error("Duplicate fixture ID in "+target.key);
       seen.add(row.data.providerId);
       return row;
@@ -378,7 +415,7 @@ async function enrichMatches(all) {
   for (const entry of matches) {
     const status=normalize(entry.match.data.status);
     const finished=["finished","played","ft","full time","after extra time","after penalties"].includes(status);
-    const started=["started","live","in progress","first half","second half","half time","halftime"].includes(status);
+    const started=["started","live","in progress","in play","first half","second half","half time","halftime","extra time","penalties"].includes(status);
     const kickoff=Date.parse(entry.match.data.kickoffAt);
     const nearKickoff=Number.isFinite(kickoff) && kickoff>Date.now() && kickoff-Date.now()<=48*60*60*1000;
     const selected=finished
@@ -391,7 +428,7 @@ async function enrichMatches(all) {
     for (const endpoint of selected) {
       const path="/matches/"+encodeURIComponent(entry.match.data.providerId)+endpoint.path;
       const cache=await cachedPayload(entry.match,endpoint);
-      if (cache) { skipped++; continue; }
+      if (cache) { collectReferenceIds(entry.match,endpoint.key,cache.body); skipped++; continue; }
       try {
         const result=await pitchGet(path);
         await savePayload(entry.match.data.providerId,endpoint,path,result,entry.match.data.status);
