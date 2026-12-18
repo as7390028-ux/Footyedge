@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 const BASE = (process.env.PITCHAPI_BASE_URL || "https://api.pitchapi.dev/v1").replace(/\/+$/, "");
 const KEY = process.env.PITCHAPI_API_KEY;
-const TFF_URL = "https://www.tff.org/Default.aspx?ftxt=1&hafta=27&pageID=198";
+const TFF_URL = "https://www.tff.org/Default.aspx?hafta=22&pageId=198";
 const SPL_PDF = "https://images.spl.com.sa/image/private/fl_attachment/prd/m54jmnwpd2embhoz8bvb.pdf";
 const SEASON = "2026/2027";
 const TARGETS = [
@@ -63,51 +63,40 @@ function findTeam(match, side) {
   return team.name ?? team.short_name ?? "UNKNOWN";
 }
 function parseTffHtml(html) {
-  const text = html
-    .replace(/<script\b[\s\S]*?<\/script>/gi, "\n")
-    .replace(/<style\b[\s\S]*?<\/style>/gi, "\n")
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<\/(?:p|div|tr|li|h[1-6]|td)>/gi, "\n")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;|&#160;/gi, " ")
-    .replace(/&amp;/gi, "&").replace(/&#39;|&apos;/gi, "'")
-    .replace(/&quot;/gi, '"').replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
-    .replace(/\r/g, "");
-  const heading = text.search(/Trendyol\s+S[üu]per\s+Lig\s+2026.{0,10}2027\s+Sezonu\s+Fikst[üu]r\s+Listesi/i);
-  const firstRound = text.search(/\b1\s*\.?\s*Hafta\b/i);
-  const start = heading >= 0 ? heading : firstRound;
-  if (start < 0) {
-    const snippets = (text.match(/.{0,70}(?:fikst|hafta|2026).{0,90}/gi) || []).slice(0, 8);
-    throw new Error("TFF fixture list not found in fetched HTML. Page title: " +
-      "unknown" +
-      "; diagnostic snippets: " + JSON.stringify(snippets));
+  const decode = value => value.replace(/<br\\s*\\/?>/gi," ").replace(/<[^>]+>/g," ")
+    .replace(/&nbsp;|&#160;/gi," ").replace(/&amp;/gi,"&").replace(/&#39;|&apos;/gi,"\'")
+    .replace(/&quot;/gi,\'"\').replace(/&#(\\d+);/g,(_,n)=>String.fromCodePoint(Number(n)))
+    .replace(/\\s+/g," ").trim();
+  const clean = html.replace(/<script\\b[\\s\\S]*?<\\/script>/gi," ").replace(/<style\\b[\\s\\S]*?<\\/style>/gi," ");
+  const headingText = decode(clean.slice(0,Math.max(0,clean.search(/<table\\b/i))));
+  if (!/Trendyol\\s+S[üu]per\\s+Lig\\s+2026.{0,10}2027\\s+Sezonu\\s+Fikst[üu]r\\s+Listesi/i.test(decode(clean))) {
+    throw new Error("TFF response does not identify the 2026/27 Süper Lig fixture list; refusing to parse another season.");
   }
-  const section = text.slice(start);
-  const lines = section.split("\n").map(s => s.trim()).filter(Boolean);
+  const turkishTeams = new Set(["galatasaray","caykur rizespor","gaziantep","istanbul basaksehir","genclerbirligi","goztepe","konyaspor","alanyaspor","corum","amed","erzurumspor","kasimpasa","fenerbahce","besiktas","eyupspor","samsunspor","trabzonspor","kocaelispor"]);
   const fixtures = [];
   let week = null;
-  for (const line of lines) {
-    const heading = line.match(/^(\d{1,2})\s*\.?\s*Hafta$/i);
-    if (heading) { week = Number(heading[1]); continue; }
+  for (const row of clean.matchAll(/<tr\\b[^>]*>([\\s\\S]*?)<\\/tr>/gi)) {
+    const cells = [...row[1].matchAll(/<t[dh]\\b[^>]*>([\\s\\S]*?)<\\/t[dh]>/gi)].map(cell=>decode(cell[1]));
+    const rowText = cells.join(" ");
+    const heading = rowText.match(/(?:^|\\b)(\\d{1,2})\\s*\\.?\\s*Hafta\\b/i);
+    if (heading) week = Number(heading[1]);
     if (!week) continue;
-    let match = line.match(/^(.+?)\s+\d+\s*-\s*\d+\s+(.+)$/);
-    if (!match) match = line.match(/^(.+?)\s+-\s+(.+)$/);
-    if (!match) continue;
-    const home = match[1].trim(), away = match[2].trim();
-    if (home.length < 3 || away.length < 3 || /^(sezon|puan|fikstür|trendyol)/i.test(home)) continue;
-    fixtures.push({ week, home, away, key: teamKey(home) + " -> " + teamKey(away) });
+    const teamCells = cells.map(value=>({value,key:teamKey(value)})).filter(item=>turkishTeams.has(item.key));
+    if (teamCells.length < 2) continue;
+    const home = teamCells[0].value, away = teamCells[1].value;
+    if (teamKey(home)===teamKey(away)) continue;
+    fixtures.push({week,home,away,key:teamKey(home)+" -> "+teamKey(away)});
   }
   const unique = new Map();
-  for (const fixture of fixtures) unique.set(fixture.key, fixture);
+  for (const fixture of fixtures) unique.set(fixture.key,fixture);
   const result = [...unique.values()];
   if (result.length !== 306) {
-    throw new Error("TFF parser expected 306 unique official fixtures; parsed " + result.length +
-      " (" + fixtures.length + " raw). Refusing to infer missing pairings.");
+    const fallbackText = decode(clean);
+    const snippets = (fallbackText.match(/.{0,80}(?:Hafta|GALATASARAY|FENERBAHCE).{0,100}/gi)||[]).slice(0,8);
+    throw new Error("TFF parser expected 306 unique official fixtures; parsed "+result.length+" ("+fixtures.length+" raw). Response heading: "+headingText.slice(0,220)+"; snippets: "+JSON.stringify(snippets));
   }
-  const weeks = new Set(result.map(f => f.week));
-  if (weeks.size !== 34 || [...weeks].some(w => !Number.isInteger(w) || w < 1 || w > 34)) {
-    throw new Error("TFF parser did not recover all 34 matchweeks.");
-  }
+  const weeks = new Set(result.map(f=>f.week));
+  if (weeks.size!==34 || [...weeks].some(w=>!Number.isInteger(w)||w<1||w>34)) throw new Error("TFF parser did not recover all 34 matchweeks.");
   return result;
 }
 function parseSplPdf() {
