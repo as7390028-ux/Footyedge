@@ -1,0 +1,37 @@
+name: Reconcile official Turkey and Saudi fixtures
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/reconcile-official-domestic-fixtures.mjs"
+      - ".github/workflows/reconcile-official-domestic-fixtures.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: football-lab-official-domestic-reconciliation
+  cancel-in-progress: false
+
+jobs:
+  reconcile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install PDF text extractor
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y poppler-utils
+      - name: Validate reconciliation script
+        run: node --check scripts/reconcile-official-domestic-fixtures.mjs
+      - name: Reconcile both competitions against official schedules
+        env:
+          PITCHAPI_API_KEY: ${{ secrets.PITCHAPI_API_KEY }}
+          PITCHAPI_BASE_URL: https://api.pitchapi.dev/v1
+        run: node scripts/reconcile-official-domestic-fixtures.mjs
