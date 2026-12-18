@@ -82,3 +82,8 @@ The dry run writes only quota-accounting state; it does not write football compe
 ## Important
 
 The older fixture-only and preview workflow names are retained as aliases, but both now call the same integrated pipeline and share its concurrency group and quota ledger. Use the integrated workflow as the primary entry point. Do not launch unrelated PitchAPI workflows in parallel; other API-key consumers are reconciled only when the provider quota headers are observed.
+
+
+## Appwrite schema provisioning safety
+
+The schema-provisioning script is guarded by `CONFIRM_APPWRITE_SCHEMA_PROVISION=true`. Its manual GitHub Actions input defaults to `false`; it creates missing tables, columns and indexes only when an operator explicitly confirms. Do not enable this workflow as part of fixture diagnostics or ordinary CI. No schema provisioning was run as part of this safety change.
