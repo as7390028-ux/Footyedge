@@ -61,7 +61,7 @@ function summarize(target, league, matches) {
     const kickoff = pick(match?.time_utc, match?.kickoff_at, match?.date);
     const parsed = kickoff ? new Date(kickoff) : null;
     if (parsed && !Number.isNaN(parsed.getTime())) {
-  console.log("\n=== " + target.key + " ===");
+      const month = parsed.toISOString().slice(0, 7);
       months[month] = (months[month] || 0) + 1;
       if (parsed < new Date("2026-07-01T00:00:00Z") || parsed >= new Date("2027-07-01T00:00:00Z")) {
         outsideSeason.push({ id, kickoff });
