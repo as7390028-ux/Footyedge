@@ -1,5 +1,9 @@
 import { Client, TablesDB, Query } from "node-appwrite";
 
+if (process.env.CONFIRM_APPWRITE_SCHEMA_PROVISION !== "true") {
+  throw new Error("Schema provisioning is disabled. Set CONFIRM_APPWRITE_SCHEMA_PROVISION=true only after explicit approval.");
+}
+
 const endpoint = process.env.APPWRITE_ENDPOINT || "https://sgp.cloud.appwrite.io/v1";
 const projectId = process.env.APPWRITE_PROJECT_ID || "6b24fef5000f5d237cd9";
 const apiKey = process.env.APPWRITE_API_KEY;
