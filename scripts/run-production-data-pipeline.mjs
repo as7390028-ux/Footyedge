@@ -3,7 +3,7 @@ import { Client, TablesDB } from "node-appwrite";
 
 // Strip accidental leading backslashes from GitHub Actions variables before use.
 const envValue = name => String(process.env[name] ?? "").trim().replace(/^\\+/, "");
-const BASE = (envValue("PITCHAPI_BASE_URL") || "https://api.pitchapi.dev/v1").replace(/\\/+$/, "");
+const BASE = (envValue("PITCHAPI_BASE_URL") || "https://api.pitchapi.dev/v1").replace(/\/+$/, "");
 const PITCH_KEY = envValue("PITCHAPI_API_KEY");
 const APPWRITE_ENDPOINT = envValue("APPWRITE_ENDPOINT");
 const APPWRITE_PROJECT_ID = envValue("APPWRITE_PROJECT_ID");
