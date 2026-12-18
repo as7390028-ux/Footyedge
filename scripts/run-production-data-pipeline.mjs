@@ -39,12 +39,13 @@ const endpoints = [
   { key:"lineups", path:"/lineups", priority:4 },
   { key:"team-stats", path:"/stats", priority:5 },
   { key:"player-stats", path:"/players", priority:6 },
-  { key:"momentum", path:"/momentum", priority:7 },
-  { key:"advanced-team", path:"/advanced", priority:8 },
-  { key:"advanced-players", path:"/advanced/players", priority:9 },
-  { key:"passing-network", path:"/advanced/network", priority:10 },
-  { key:"heatmaps", path:"/heatmaps", priority:11 },
-  { key:"live-snapshot", path:"/live", priority:12 }
+  { key:"player-halves", path:"/players/halves", priority:7 },
+  { key:"momentum", path:"/momentum", priority:8 },
+  { key:"advanced-team", path:"/advanced", priority:9 },
+  { key:"advanced-players", path:"/advanced/players", priority:10 },
+  { key:"passing-network", path:"/advanced/network", priority:11 },
+  { key:"heatmaps", path:"/heatmaps", priority:12 },
+  { key:"live-snapshot", path:"/live", priority:13 }
 ];
 
 const client = new Client().setEndpoint(APPWRITE_ENDPOINT || "https://sgp.cloud.appwrite.io/v1")
@@ -57,6 +58,8 @@ const normalize = value => String(value ?? "").normalize("NFKD")
 let runRequests = 0, inserted = 0, updated = 0, skipped = 0, errors = 0;
 let ledgerRowId = "";
 let ledger = null;
+const playerIdsToFetch = new Set();
+const teamIdsToFetch = new Set();
 
 function unwrap(body,key) {
   const list = body?.data?.[key];
@@ -126,10 +129,12 @@ async function pitchGet(path) {
         headers:{"X-API-KEY":PITCH_KEY,Accept:"application/json"},
         signal:AbortSignal.timeout(TIMEOUT_MS)
       });
-      const remaining = Number(response.headers.get("x-quota-remaining"));
-      const limit = Number(response.headers.get("x-quota-limit"));
-      if (Number.isFinite(remaining)) ledger.observedRemaining = remaining;
-      if (Number.isFinite(limit) && limit > 0) ledger.quotaLimit = limit;
+      const remainingHeader=response.headers.get("x-quota-remaining");
+      const limitHeader=response.headers.get("x-quota-limit");
+      const remaining=remainingHeader===null?NaN:Number(remainingHeader);
+      const limit=limitHeader===null?NaN:Number(limitHeader);
+      if (Number.isFinite(remaining)) ledger.observedRemaining=remaining;
+      if (Number.isFinite(limit) && limit>0) ledger.quotaLimit=limit;
       await persistLedger();
       const raw = await response.text();
       let body;
@@ -201,7 +206,7 @@ async function cachedPayload(match,endpoint) {
   let priorStatus="";
   try { priorStatus=JSON.parse(row.params || "{}").status || ""; } catch {}
   const priorFinished=["finished","played","ft","full time","after extra time","after penalties"].includes(normalize(priorStatus));
-  if (finished && !priorFinished && endpoint.key==="match") return null;
+  if (finished && !priorFinished && ["match","lineups"].includes(endpoint.key)) return null;
   if (!Number.isFinite(age) || age>ttl) return null;
   try { return {rowId,body:JSON.parse(row.response),cached:true}; } catch { return null; }
 }
@@ -224,6 +229,9 @@ async function projectPayload(match,target,endpointKey,result) {
   const data=result?.data ?? result;
   if (endpointKey==="events") {
     for (const item of arrayAt(data,["events"])) {
+      if (str(item.team_id)) teamIdsToFetch.add(item.team_id);
+      if (str(item.player?.id)) playerIdsToFetch.add(item.player.id);
+      if (str(item.sub_in_player?.id)) playerIdsToFetch.add(item.sub_in_player.id);
       const eventId=str(item.id) || hashId(JSON.stringify(item));
       await saveRow("match_events",hashId(match.data.providerId+"|"+eventId),{
         competitionKey:target.key,season:SEASON,matchId:match.data.providerId,providerEventId:eventId,
@@ -239,6 +247,8 @@ async function projectPayload(match,target,endpointKey,result) {
   }
   if (endpointKey==="shots") {
     for (const item of arrayAt(data,["shots"])) {
+      if (str(item.team_id)) teamIdsToFetch.add(item.team_id);
+      if (str(item.player?.id)) playerIdsToFetch.add(item.player.id);
       const shotId=str(item.id) || hashId(JSON.stringify(item));
       await saveRow("shots",hashId(match.data.providerId+"|"+shotId),{
         competitionKey:target.key,season:SEASON,matchId:match.data.providerId,providerShotId:shotId,
@@ -263,10 +273,13 @@ async function projectPayload(match,target,endpointKey,result) {
       });
     }
   }
-  if (endpointKey==="player-stats") {
+  if (endpointKey==="player-stats" || endpointKey==="player-halves") {
     for (const item of arrayAt(data,["players","player_stats"])) {
       const playerId=str(item.player?.id) || str(item.player_id) || str(item.id);
       if (!playerId) continue;
+      playerIdsToFetch.add(playerId);
+      if (str(item.team_id)) teamIdsToFetch.add(item.team_id);
+      if (endpointKey==="player-halves") continue;
       await saveRow("player_match_stats",hashId(match.data.providerId+"|"+playerId),{
         competitionKey:target.key,season:SEASON,matchId:match.data.providerId,playerId,
         ...(str(item.team_id)?{teamId:item.team_id}:{}),
@@ -280,11 +293,13 @@ async function projectPayload(match,target,endpointKey,result) {
       const sheet=data?.[side];
       if (!sheet || typeof sheet!=="object") continue;
       const teamId=side==="home"?match.home.id:match.away.id;
+      teamIdsToFetch.add(teamId);
       const groups=[["starters",true],["substitutes",false],["bench",false]];
       for (const [group,isStarting] of groups) {
         for (const item of (Array.isArray(sheet[group])?sheet[group]:[])) {
           const playerId=str(item.player?.id) || str(item.id);
           if (!playerId) continue;
+          playerIdsToFetch.add(playerId);
           await saveRow("match_lineups",hashId(match.data.providerId+"|"+teamId+"|"+playerId),{
             competitionKey:target.key,season:SEASON,matchId:match.data.providerId,teamId,playerId,
             isStarting, ...(Number.isInteger(item.shirt_number)?{shirtNumber:item.shirt_number}:{}),
@@ -400,11 +415,125 @@ async function enrichMatches(all) {
   }
   return {enriched,skippedByBudget};
 }
+async function syncReferenceProfiles() {
+  if (!WRITE_ENABLED) return {teams:0,players:0};
+  let teams=0,players=0;
+  for (const teamId of teamIdsToFetch) {
+    const rowId=hashId("pitchapi-reference|team|"+teamId);
+    const cached=await getRow("raw_api_responses",rowId);
+    if (cached) { skipped++; continue; }
+    try {
+      const path="/teams/"+encodeURIComponent(teamId);
+      const result=await pitchGet(path);
+      const data=result?.data ?? result;
+      await saveRow("teams",teamId,{
+        providerId:teamId,provider:PROVIDER,
+        ...(str(data.name)?{name:data.name}:{}),
+        ...(str(data.short_name)?{shortName:data.short_name}:{}),
+        ...(str(data.country)?{country:data.country}:{}),
+        ...(str(data.image_url ?? data.image)?{logoUrl:data.image_url ?? data.image}:{}),
+        ...(str(data.stadium?.name ?? data.stadium)?{stadium:data.stadium?.name ?? data.stadium}:{})
+      });
+      await saveRow("raw_api_responses",rowId,{
+        provider:PROVIDER,endpoint:path,params:JSON.stringify({id:teamId}),
+        response:JSON.stringify(result),fetchedAt:new Date().toISOString(),
+        entityType:"reference-profile",entityId:teamId,contentHash:hashId(JSON.stringify(result))
+      });
+      teams++;
+    } catch (error) {
+      if (["RUN_BUDGET_REACHED","DAILY_SAFETY_CAP_REACHED","PROVIDER_DAILY_QUOTA_REACHED"].includes(error.message)) {
+        console.log("Reference-profile sync paused safely: "+error.message);
+        return {teams,players,paused:true};
+      }
+      if (error.code==="RESOURCE_NOT_FOUND") {
+        await saveRow("raw_api_responses",rowId,{
+          provider:PROVIDER,endpoint:"/teams/"+teamId,params:JSON.stringify({id:teamId}),
+          response:JSON.stringify({error:{code:error.code}}),fetchedAt:new Date().toISOString(),
+          entityType:"reference-profile",entityId:teamId,contentHash:hashId(error.code)
+        });
+      } else { errors++; console.error("Team profile failed for "+teamId+": "+error.message); }
+    }
+  }
+  for (const playerId of playerIdsToFetch) {
+    const rowId=hashId("pitchapi-reference|player|"+playerId);
+    const cached=await getRow("raw_api_responses",rowId);
+    if (cached) { skipped++; continue; }
+    try {
+      const path="/players/"+encodeURIComponent(playerId);
+      const result=await pitchGet(path);
+      const data=result?.data ?? result;
+      await saveRow("players",playerId,{
+        providerId:playerId,provider:PROVIDER,
+        ...(str(data.name ?? data.full_name)?{fullName:data.name ?? data.full_name}:{}),
+        ...(str(data.country ?? data.nationality)?{nationality:data.country ?? data.nationality}:{}),
+        ...(str(data.position)?{position:data.position}:{}),
+        ...(str(data.image_url ?? data.image)?{photoUrl:data.image_url ?? data.image}:{})
+      });
+      await saveRow("raw_api_responses",rowId,{
+        provider:PROVIDER,endpoint:path,params:JSON.stringify({id:playerId}),
+        response:JSON.stringify(result),fetchedAt:new Date().toISOString(),
+        entityType:"reference-profile",entityId:playerId,contentHash:hashId(JSON.stringify(result))
+      });
+      players++;
+    } catch (error) {
+      if (["RUN_BUDGET_REACHED","DAILY_SAFETY_CAP_REACHED","PROVIDER_DAILY_QUOTA_REACHED"].includes(error.message)) {
+        console.log("Reference-profile sync paused safely: "+error.message);
+        return {teams,players,paused:true};
+      }
+      if (error.code==="RESOURCE_NOT_FOUND") {
+        await saveRow("raw_api_responses",rowId,{
+          provider:PROVIDER,endpoint:"/players/"+playerId,params:JSON.stringify({id:playerId}),
+          response:JSON.stringify({error:{code:error.code}}),fetchedAt:new Date().toISOString(),
+          entityType:"reference-profile",entityId:playerId,contentHash:hashId(error.code)
+        });
+      } else { errors++; console.error("Player profile failed for "+playerId+": "+error.message); }
+    }
+  }
+  return {teams,players};
+}
+async function buildDerivedStandings(all) {
+  if (!WRITE_ENABLED) return 0;
+  let count=0;
+  for (const item of all) {
+    const table=new Map();
+    const ensure=id=>{
+      if (!table.has(id)) table.set(id,{teamId:id,played:0,won:0,drawn:0,lost:0,goalsFor:0,goalsAgainst:0,points:0});
+      return table.get(id);
+    };
+    for (const fixture of item.rows) {
+      ensure(fixture.home.id); ensure(fixture.away.id);
+      const status=normalize(fixture.data.status);
+      const finished=["finished","played","ft","full time","after extra time","after penalties"].includes(status);
+      if (!finished || !Number.isInteger(fixture.data.homeScore) || !Number.isInteger(fixture.data.awayScore)) continue;
+      const home=ensure(fixture.home.id),away=ensure(fixture.away.id);
+      home.played++; away.played++;
+      home.goalsFor+=fixture.data.homeScore; home.goalsAgainst+=fixture.data.awayScore;
+      away.goalsFor+=fixture.data.awayScore; away.goalsAgainst+=fixture.data.homeScore;
+      if (fixture.data.homeScore>fixture.data.awayScore) { home.won++; away.lost++; home.points+=3; }
+      else if (fixture.data.homeScore<fixture.data.awayScore) { away.won++; home.lost++; away.points+=3; }
+      else { home.drawn++; away.drawn++; home.points++; away.points++; }
+    }
+    const ranked=[...table.values()].sort((a,b)=>
+      b.points-a.points || (b.goalsFor-b.goalsAgainst)-(a.goalsFor-a.goalsAgainst) ||
+      b.goalsFor-a.goalsFor || a.teamId.localeCompare(b.teamId));
+    for (let i=0;i<ranked.length;i++) {
+      const row=ranked[i],gd=row.goalsFor-row.goalsAgainst;
+      await saveRow("standings",hashId(item.target.key+"|"+SEASON+"|"+row.teamId+"|derived-basic"),{
+        competitionKey:item.target.key,season:SEASON,teamId:row.teamId,tableGroup:"derived-basic",
+        rank:i+1,played:row.played,won:row.won,drawn:row.drawn,lost:row.lost,
+        goalsFor:row.goalsFor,goalsAgainst:row.goalsAgainst,goalDifference:gd,points:row.points,
+        payload:JSON.stringify({source:"calculated_from_pitchapi_results",ranking:"points, goal difference, goals for, team ID",officialTieBreakersApplied:false})
+      });
+      count++;
+    }
+  }
+  return count;
+}
 async function main() {
   if (!PITCH_KEY) throw new Error("Missing PITCHAPI_API_KEY.");
   if (!APPWRITE_API_KEY || !DATABASE_ID) throw new Error("Missing Appwrite server configuration.");
   for (const table of ["competitions","seasons","teams","competition_teams","matches","match_events","match_lineups",
-    "team_match_stats","player_match_stats","shots","raw_api_responses","import_runs"]) {
+    "team_match_stats","player_match_stats","shots","standings","raw_api_responses","import_runs"]) {
     await db.getTable({databaseId:DATABASE_ID,tableId:table});
   }
   await loadLedger();
@@ -414,7 +543,9 @@ async function main() {
   console.log("UTC daily requests already reserved: "+ledger.reserved+
     (ledger.observedRemaining===null?"":"; provider remaining: "+ledger.observedRemaining));
   const fixtureResult=await syncFixtures();
+  const derivedStandingRows=await buildDerivedStandings(fixtureResult.all);
   const enrichment=await enrichMatches(fixtureResult.all);
+  const referenceProfiles=await syncReferenceProfiles();
   if (WRITE_ENABLED) {
     const finishedAt=new Date().toISOString();
     await saveRow("import_runs",hashId("integrated-pipeline|"+startedAt),{
@@ -423,6 +554,7 @@ async function main() {
       details:JSON.stringify({
         season:SEASON,competitions:approved.map(x=>x.key),fixtures:fixtureResult.total,
         enrichedEndpoints:enrichment?.enriched||0,pausedForBudget:enrichment?.skippedByBudget||0,
+        derivedStandingRows,referenceProfiles,
         quotaDay:ledger.day,quotaReserved:ledger.reserved,quotaRemainingObserved:ledger.observedRemaining,
         hardDailyCap:HARD_DAILY_CAP,safetyReserve:SAFETY_RESERVE
       })
@@ -432,7 +564,7 @@ async function main() {
     status:"success",mode:WRITE_ENABLED?"write":"dry-run",season:SEASON,
     fixtures:fixtureResult.total,requestsUsed:runRequests,quotaDay:ledger.day,
     quotaReserved:ledger.reserved,providerRemaining:ledger.observedRemaining,
-    hardDailyCap:HARD_DAILY_CAP,enrichment,inserted,updated,skipped,errors
+    hardDailyCap:HARD_DAILY_CAP,enrichment,derivedStandingRows,referenceProfiles,inserted,updated,skipped,errors
   },null,2));
 }
 main().catch(error=>{
