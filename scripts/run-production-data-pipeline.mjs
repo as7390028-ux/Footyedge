@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { Client, TablesDB } from "node-appwrite";
 
@@ -12,6 +13,7 @@ const DATABASE_ID = envValue("APPWRITE_DATABASE_ID");
 const SEASON = "2026/27";
 const PROVIDER_SEASON = "2026/2027";
 const PROVIDER = "pitchapi";
+const FIXTURE_EXCLUSIONS = JSON.parse(readFileSync(new URL("../src/lib/domestic-fixture-exclusions.json", import.meta.url), "utf8"));
 const DAILY_LIMIT = 15000;
 const SAFETY_RESERVE = 1500;
 const HARD_DAILY_CAP = DAILY_LIMIT - SAFETY_RESERVE;
@@ -478,6 +480,19 @@ async function syncFixtures() {
       normalized=normalized.filter(row=>!obsoleteSaudiIds.has(row.data.providerId));
       console.log("Saudi postponed-record reconciliation: verified "+obsoleteSaudiIds.size+
         " obsolete rows against unique replacement fixtures; obsolete rows excluded from canonical import.");
+    }
+    const blockedIds=FIXTURE_EXCLUSIONS.competitions[target.key] || [];
+    if (blockedIds.length) {
+      const blockedSet=new Set(blockedIds);
+      const presentBlocked=normalized.filter(row=>blockedSet.has(row.data.providerId));
+      if (presentBlocked.length!==blockedSet.size) {
+        const presentIds=new Set(presentBlocked.map(row=>row.data.providerId));
+        const missing=blockedIds.filter(id=>!presentIds.has(id));
+        throw new Error("Domestic exclusion registry mismatch for "+target.key+": expected "+blockedSet.size+
+          " blocked IDs, found "+presentBlocked.length+"; missing="+missing.join(", "));
+      }
+      normalized=normalized.filter(row=>!blockedSet.has(row.data.providerId));
+      console.log("EXCLUDED_VERIFIED_DOMESTIC_FIXTURES "+JSON.stringify({competition:target.key,count:presentBlocked.length,providerMatchIds:blockedIds}));
     }
     const expectedFormat=EXPECTED_DOMESTIC_FORMATS[target.key];
     if (expectedFormat) {
