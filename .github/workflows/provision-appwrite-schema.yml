@@ -2,6 +2,12 @@ name: Provision Appwrite TablesDB
 
 on:
   workflow_dispatch:
+    inputs:
+      confirm_schema_provisioning:
+        description: "Explicitly authorize creation of missing Appwrite tables, columns and indexes"
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -31,4 +37,5 @@ jobs:
           APPWRITE_PROJECT_ID: ${{ vars.APPWRITE_PROJECT_ID }}
           APPWRITE_DATABASE_ID: ${{ vars.APPWRITE_DATABASE_ID }}
           APPWRITE_API_KEY: ${{ secrets.APPWRITE_API_KEY }}
+          CONFIRM_APPWRITE_SCHEMA_PROVISION: ${{ inputs.confirm_schema_provisioning }}
         run: node scripts/provision-appwrite-schema.mjs
