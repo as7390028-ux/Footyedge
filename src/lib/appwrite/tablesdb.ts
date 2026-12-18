@@ -1,6 +1,6 @@
 import { Client, ID, Query, TablesDB } from "node-appwrite";
 import { createNextServerHelpers } from "@appwrite.io/react/server/next";
-import { ALLOWED_COMPETITIONS, ACTIVE_SEASON, isAllowedCompetition } from "@/lib/competitions";
+import { ALLOWED_COMPETITIONS, ACTIVE_SEASON, isAllowedCompetition, isQuarantinedCompetition } from "@/lib/competitions";
 
 export const ROLE_LABELS = {
   owner: "football-lab-owner",
@@ -102,6 +102,9 @@ export function validateRecordScope(tableKey: string, data: Record<string, unkno
   }
 
   if (SCOPE_REQUIRED_TABLES.has(tableKey)) {
+    if (typeof data.competitionKey === "string" && isQuarantinedCompetition(data.competitionKey)) {
+      throw new Error(`Competition ${data.competitionKey} is quarantined pending official fixture reconciliation.`);
+    }
     if (data.season !== ACTIVE_SEASON) {
       throw new Error(`Production records must have season set to ${ACTIVE_SEASON}.`);
     }
