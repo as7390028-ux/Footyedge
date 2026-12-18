@@ -1,20 +1,18 @@
 const baseUrl = (process.env.PITCHAPI_BASE_URL || "https://api.pitchapi.dev/v1").replace(/\/+$/, "");
 const apiKey = process.env.PITCHAPI_API_KEY;
 
-if (!apiKey) {
-  console.error("Missing PITCHAPI_API_KEY secret.");
-  process.exit(1);
-}
-
 const approved = [
   { key: "premier-league", names: ["premier league"], countries: ["eng", "england"] },
   { key: "la-liga", names: ["laliga", "la liga"], countries: ["esp", "spain"] },
   { key: "bundesliga", names: ["bundesliga"], countries: ["ger", "deu", "germany"] },
   { key: "serie-a", names: ["serie a"], countries: ["ita", "italy"] },
   { key: "ligue-1", names: ["ligue 1"], countries: ["fra", "france"] },
-  { key: "uefa-champions-league", names: ["uefa champions league", "champions league"], countries: ["int", "eur", "europe", ""] },
-  { key: "uefa-europa-league", names: ["uefa europa league", "europa league"], countries: ["int", "eur", "europe", ""] },
-  { key: "uefa-conference-league", names: ["uefa conference league", "conference league"], countries: ["int", "eur", "europe", ""] },
+  // PitchAPI's international catalogue names these without the UEFA prefix.
+  // Match by exact name and require a unique result; country_code is not reliable
+  // for international competitions and must not be used as a hard filter.
+  { key: "uefa-champions-league", names: ["champions league", "uefa champions league"], countries: null },
+  { key: "uefa-europa-league", names: ["europa league", "uefa europa league"], countries: null },
+  { key: "uefa-conference-league", names: ["conference league", "uefa conference league"], countries: null },
   { key: "super-lig", names: ["super lig", "süper lig"], countries: ["tur", "tür", "turkiye", "türkiye", "turkey"] },
   { key: "eredivisie", names: ["eredivisie"], countries: ["ned", "nld", "netherlands"] },
   { key: "saudi-pro-league", names: ["saudi pro league"], countries: ["ksa", "sau", "saudi arabia"] }
@@ -28,10 +26,8 @@ const normalize = (value) => String(value ?? "")
   .trim();
 
 function getLeagueList(body) {
-  // The documented envelope is { data: ... }; the live catalogue currently
-  // returns { data: { leagues: [...] } }. Accept both without guessing.
-  if (Array.isArray(body?.data)) return body.data;
   if (Array.isArray(body?.data?.leagues)) return body.data.leagues;
+  if (Array.isArray(body?.data)) return body.data;
   return null;
 }
 
@@ -43,7 +39,21 @@ function getSeasonLabel(season) {
   return null;
 }
 
+function findCandidates(catalogue, target) {
+  const targetNames = target.names.map(normalize);
+  return catalogue.filter((league) => {
+    if (!targetNames.includes(normalize(league.name))) return false;
+    if (target.countries === null) return true;
+    const country = normalize(league.country_code ?? league.country);
+    return target.countries.map(normalize).includes(country);
+  });
+}
+
 async function main() {
+  if (!apiKey) {
+    throw new Error("Missing PITCHAPI_API_KEY secret.");
+  }
+
   const response = await fetch(`${baseUrl}/leagues`, {
     headers: { "X-API-KEY": apiKey, Accept: "application/json" },
     signal: AbortSignal.timeout(20_000)
@@ -54,7 +64,7 @@ async function main() {
   try {
     body = responseText ? JSON.parse(responseText) : null;
   } catch {
-    // The diagnostic below reports non-JSON responses without exposing credentials.
+    throw new Error(`PitchAPI returned non-JSON content (HTTP ${response.status}).`);
   }
 
   if (!response.ok) {
@@ -68,14 +78,7 @@ async function main() {
     const shape = body && typeof body === "object"
       ? Object.keys(body).join(", ") || "(empty object)"
       : typeof body;
-    const preview = responseText.slice(0, 600).replace(/\s+/g, " ").trim();
-    console.error("Unexpected successful response from GET /leagues.");
-    console.error(`HTTP status: ${response.status}`);
-    console.error(`Content-Type: ${response.headers.get("content-type") || "not provided"}`);
-    console.error(`Top-level JSON keys: ${shape}`);
-    console.error(`data value type: ${Array.isArray(body?.data) ? "array" : typeof body?.data}`);
-    console.error(`Response preview (first 600 characters): ${preview || "(empty response)" }`);
-    throw new Error("PitchAPI /leagues response did not contain data as an array or data.leagues as an array.");
+    throw new Error(`Unexpected /leagues response: top-level keys ${shape}; expected data.leagues[] or data[].`);
   }
 
   const validCatalogue = catalogue.filter((league) =>
@@ -88,44 +91,65 @@ async function main() {
   }
 
   console.log(`PitchAPI authentication successful. Catalogue contains ${validCatalogue.length} valid competitions.`);
-  console.log(`Catalogue response shape: ${Array.isArray(body.data) ? "data[]" : "data.leagues[]"}.`);
+  console.log(`Catalogue response shape: ${Array.isArray(body.data?.leagues) ? "data.leagues[]" : "data[]"}.`);
 
   let matched = 0;
+  let seasonReady = 0;
+
   for (const target of approved) {
-    const targetNames = target.names.map(normalize);
-    const targetCountries = target.countries.map(normalize);
-    const candidates = validCatalogue.filter((league) => {
-      const name = normalize(league.name);
-      const country = normalize(league.country_code ?? league.country);
-      return targetNames.includes(name) && targetCountries.includes(country);
-    });
+    const candidates = findCandidates(validCatalogue, target);
 
     if (candidates.length !== 1) {
-      const reason = candidates.length === 0 ? "no exact name/country match" : "multiple exact matches";
+      const reason = candidates.length === 0 ? "no exact match" : "ambiguous exact match";
       console.log(`NOT MATCHED: ${target.key} (${reason}; ${candidates.length} candidates)`);
+      const nearMatches = validCatalogue.filter((league) =>
+        target.names.some((name) => {
+          const needle = normalize(name);
+          const actual = normalize(league.name);
+          return actual.includes(needle) || needle.includes(actual);
+        })
+      );
+      if (nearMatches.length) {
+        console.log("Possible catalogue records:", JSON.stringify(nearMatches.map((league) => ({
+          id: league.id, name: league.name, country_code: league.country_code ?? null
+        }))));
+      }
       continue;
     }
 
     const found = candidates[0];
     matched += 1;
     const seasons = Array.isArray(found.seasons)
-      ? found.seasons.map(getSeasonLabel).filter(Boolean)
+      ? found.seasons.map(getSeasonLabel).filter(Boolean).map(String)
       : [];
+    // Europe and other autumn-to-spring leagues use 2026/2027.
+    // Calendar-year competitions use 2026 for Football Lab's 2026/27 window.
+    const seasonCandidates = seasons.filter((season) =>
+      ["2026/2027", "2026/27", "2026"].includes(season)
+    );
+    const hasActiveSeason = seasonCandidates.length > 0;
+    if (hasActiveSeason) seasonReady += 1;
+
     console.log(JSON.stringify({
       approvedKey: target.key,
       providerId: found.id,
       providerName: found.name,
       countryCode: found.country_code ?? null,
       availableSeasons: seasons,
-      has2026_27Season: seasons.some((season) => ["2026/2027", "2027", "2026/27"].includes(String(season)))
+      activeSeasonCandidates: seasonCandidates,
+      has2026_27Season: hasActiveSeason
     }));
   }
 
   console.log(`Approved competitions matched: ${matched}/${approved.length}.`);
+  console.log(`Approved competitions with a recognized 2026/27 season: ${seasonReady}/${approved.length}.`);
   console.log("This is a read-only connection test; no football data was imported or written.");
-  if (matched !== approved.length) {
-    console.error("Catalogue mapping needs review before any production import.");
+
+  if (matched !== approved.length || seasonReady !== approved.length) {
+    console.error("Competition/season mapping is incomplete. Production import remains blocked.");
     process.exitCode = 2;
+  } else {
+    console.log("All approved competition and season mappings are present. This does not yet run a data import.");
   }
 }
 
