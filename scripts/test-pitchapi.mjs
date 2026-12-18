@@ -7,17 +7,17 @@ if (!apiKey) {
 }
 
 const approved = [
-  { key: "premier-league", names: ["premier league"], countries: ["england"] },
-  { key: "la-liga", names: ["laliga", "la liga"], countries: ["spain"] },
-  { key: "bundesliga", names: ["bundesliga"], countries: ["germany"] },
-  { key: "serie-a", names: ["serie a"], countries: ["italy"] },
-  { key: "ligue-1", names: ["ligue 1"], countries: ["france"] },
-  { key: "uefa-champions-league", names: ["uefa champions league", "champions league"], countries: ["europe", ""] },
-  { key: "uefa-europa-league", names: ["uefa europa league", "europa league"], countries: ["europe", ""] },
-  { key: "uefa-conference-league", names: ["uefa conference league", "conference league"], countries: ["europe", ""] },
-  { key: "super-lig", names: ["super lig", "süper lig"], countries: ["turkiye", "türkiye", "turkey"] },
-  { key: "eredivisie", names: ["eredivisie"], countries: ["netherlands"] },
-  { key: "saudi-pro-league", names: ["saudi pro league"], countries: ["saudi arabia"] }
+  { key: "premier-league", names: ["premier league"], countries: ["eng", "england"] },
+  { key: "la-liga", names: ["laliga", "la liga"], countries: ["esp", "spain"] },
+  { key: "bundesliga", names: ["bundesliga"], countries: ["ger", "deu", "germany"] },
+  { key: "serie-a", names: ["serie a"], countries: ["ita", "italy"] },
+  { key: "ligue-1", names: ["ligue 1"], countries: ["fra", "france"] },
+  { key: "uefa-champions-league", names: ["uefa champions league", "champions league"], countries: ["int", "eur", "europe", ""] },
+  { key: "uefa-europa-league", names: ["uefa europa league", "europa league"], countries: ["int", "eur", "europe", ""] },
+  { key: "uefa-conference-league", names: ["uefa conference league", "conference league"], countries: ["int", "eur", "europe", ""] },
+  { key: "super-lig", names: ["super lig", "süper lig"], countries: ["tur", "tür", "turkiye", "türkiye", "turkey"] },
+  { key: "eredivisie", names: ["eredivisie"], countries: ["ned", "nld", "netherlands"] },
+  { key: "saudi-pro-league", names: ["saudi pro league"], countries: ["ksa", "sau", "saudi arabia"] }
 ];
 
 const normalize = (value) => String(value ?? "")
@@ -67,7 +67,7 @@ async function main() {
   for (const target of approved) {
     const found = catalogue.find((league) => {
       const name = normalize(league.name);
-      const country = normalize(league.country);
+      const country = normalize(league.country_code ?? league.country);
       return target.names.map(normalize).includes(name) &&
         target.countries.map(normalize).includes(country);
     });
@@ -85,7 +85,7 @@ async function main() {
       approvedKey: target.key,
       providerId: found.id,
       providerName: found.name,
-      country: found.country,
+      countryCode: found.country_code ?? null,
       availableSeasons: seasons
     }));
   }
