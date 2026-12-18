@@ -55,7 +55,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ t
     }
 
     const { tablesDB, databaseId } = getTablesDB();
-    const existing = await tablesDB.getRow<Record<string, unknown>>({
+    const existing = await tablesDB.getRow({
       databaseId, tableId: target.tableId, rowId: target.rowId
     });
     const merged = { ...existing, ...parsed.data };
