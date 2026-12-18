@@ -14,7 +14,11 @@ jobs:
         with:
           node-version: 22
       - run: npm install
-      - run: node --check scripts/run-production-data-pipeline.mjs
-      - run: node --check scripts/audit-postponed-matches.mjs
+      - name: Check all operational scripts
+        run: |
+          for file in scripts/*.mjs; do
+            node --check "$file"
+          done
+      - run: npm run lint
       - run: npm run typecheck
       - run: npm run build
