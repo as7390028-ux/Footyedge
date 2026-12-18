@@ -1,3 +1,5 @@
+import fixtureExclusions from "./domestic-fixture-exclusions.json";
+
 /**
  * The ONLY competitions permitted in Football Lab production.
  * The season is deliberately fixed to 2026/27.
@@ -29,6 +31,15 @@ const quarantinedKeys = new Set<string>(QUARANTINED_COMPETITIONS);
 
 export function isQuarantinedCompetition(key: string): boolean {
   return quarantinedKeys.has(key);
+}
+
+const quarantinedMatchIds = new Set<string>([
+  ...fixtureExclusions.competitions["super-lig"],
+  ...fixtureExclusions.competitions["saudi-pro-league"]
+]);
+
+export function isQuarantinedMatchId(providerId: string): boolean {
+  return quarantinedMatchIds.has(providerId);
 }
 
 const allowedKeys = new Set<string>(ALLOWED_COMPETITIONS.map((item) => item.key));
