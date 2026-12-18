@@ -59,8 +59,10 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ t
       databaseId, tableId: target.tableId, rowId: target.rowId
     });
     const merged = { ...existing, ...parsed.data };
-    validateRecordScope(target.table, parsed.data);
-    validateRecordScope(target.table, merged);
+    const applicationFields = Object.fromEntries(
+      Object.entries(merged).filter(([key]) => !key.startsWith("$"))
+    );
+    validateRecordScope(target.table, applicationFields);
 
     const row = await tablesDB.updateRow({
       databaseId, tableId: target.tableId, rowId: target.rowId, data: parsed.data
