@@ -1,6 +1,8 @@
+import { readFileSync } from "node:fs";
 const BASE = (process.env.PITCHAPI_BASE_URL || "https://api.pitchapi.dev/v1").replace(/\/+$/, "");
 const KEY = process.env.PITCHAPI_API_KEY;
 const SEASON = "2026/2027";
+const FIXTURE_EXCLUSIONS = JSON.parse(readFileSync(new URL("../src/lib/domestic-fixture-exclusions.json", import.meta.url), "utf8"));
 const TARGETS = [
   { key: "super-lig", name: "super lig", countries: ["tur", "turkiye", "turkey"] },
   { key: "saudi-pro-league", name: "saudi pro league", countries: ["ksa", "sau", "saudi arabia"] }
@@ -70,6 +72,52 @@ function collectMetadataFields(value, prefix, output, depth = 0) {
     if (child && typeof child === "object") collectMetadataFields(child, path, output, depth + 1);
   }
 }
+function validateExclusions(target, matches) {
+  const blockedIds = FIXTURE_EXCLUSIONS.competitions[target.key] || [];
+  const blocked = new Set(blockedIds);
+  const presentIds = new Set(matches.map(match => String(match?.id ?? "")));
+  const missing = blockedIds.filter(id => !presentIds.has(id));
+  const excludedCount = matches.filter(match => blocked.has(String(match?.id ?? ""))).length;
+  const retained = matches.filter(match => !blocked.has(String(match?.id ?? "")));
+  const teams = new Set();
+  const pairs = new Map();
+  const counts = new Map();
+  for (const match of retained) {
+    const home = teamOf(match, "home"), away = teamOf(match, "away");
+    const homeId = String(home.id ?? "MISSING_HOME");
+    const awayId = String(away.id ?? "MISSING_AWAY");
+    teams.add(homeId); teams.add(awayId);
+    const pair = homeId + " -> " + awayId;
+    pairs.set(pair, (pairs.get(pair) || 0) + 1);
+    for (const [id, side] of [[homeId, "home"], [awayId, "away"]]) {
+      if (!counts.has(id)) counts.set(id, { home: 0, away: 0 });
+      counts.get(id)[side]++;
+    }
+  }
+  const repeated = [...pairs.entries()].filter(([, count]) => count !== 1);
+  const invalidTeams = [...counts.entries()].filter(([, value]) => value.home !== 17 || value.away !== 17)
+    .map(([teamId, value]) => ({ teamId, ...value }));
+  const report = {
+    competition: target.key,
+    providerRows: matches.length,
+    expectedExcludedIds: blockedIds.length,
+    excludedIdsFound: excludedCount,
+    missingExcludedIds: missing,
+    retainedRows: retained.length,
+    expectedRetainedRows: 306,
+    retainedTeams: teams.size,
+    uniqueDirectionalPairings: pairs.size,
+    repeatedDirectionalPairings: repeated,
+    invalidHomeAwayBalances: invalidTeams
+  };
+  console.log("EXCLUSION_REGISTRY_VALIDATION " + JSON.stringify(report));
+  if (missing.length || excludedCount !== blockedIds.length || retained.length !== 306 ||
+      teams.size !== 18 || pairs.size !== 306 || repeated.length || invalidTeams.length) {
+    throw new Error("Domestic exclusion registry failed live-feed validation for " + target.key +
+      "; refusing to treat this competition as import-ready.");
+  }
+}
+
 function summarize(target, league, matches) {
   const ids = new Map(), teams = new Map(), directionalPairs = new Map(), unorderedPairs = new Map(), teamFixtures = new Map(), fixtureRows = [];
   const statuses = {}, months = {}, rounds = {}, stages = {}, groups = {};
@@ -187,7 +235,9 @@ async function main() {
     }
     const body = await get("/leagues/" + encodeURIComponent(league.id) +
       "/matches?season=" + encodeURIComponent(SEASON) + "&status=all");
-    summarize(target, league, getMatches(body));
+    const matches = getMatches(body);
+    validateExclusions(target, matches);
+    summarize(target, league, matches);
   }
   console.log("\nDiagnostic complete. PitchAPI requests attempted: " + requests +
     ". No Appwrite connection or database writes were made.");
