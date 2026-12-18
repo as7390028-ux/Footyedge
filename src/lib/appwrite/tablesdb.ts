@@ -1,6 +1,6 @@
 import { Client, ID, Query, TablesDB } from "node-appwrite";
 import { createNextServerHelpers } from "@appwrite.io/react/server/next";
-import { ALLOWED_COMPETITIONS, ACTIVE_SEASON, isAllowedCompetition, isQuarantinedCompetition } from "@/lib/competitions";
+import { ALLOWED_COMPETITIONS, ACTIVE_SEASON, isAllowedCompetition, isQuarantinedCompetition, isQuarantinedMatchId } from "@/lib/competitions";
 
 export const ROLE_LABELS = {
   owner: "football-lab-owner",
@@ -87,6 +87,9 @@ export function canWrite(role: FootballLabRole): boolean {
 }
 
 export function validateRecordScope(tableKey: string, data: Record<string, unknown>) {
+  if (typeof data.providerId === "string" && isQuarantinedMatchId(data.providerId)) {
+    throw new Error(`Provider match ${data.providerId} is explicitly excluded from production.`);
+  }
   for (const field of RESERVED_FIELDS) {
     if (field in data) throw new Error(`The field ${field} is managed by Appwrite.`);
   }
