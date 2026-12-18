@@ -36,7 +36,9 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ ta
     if (row.competitionKey === "super-lig" || row.competitionKey === "saudi-pro-league") {
       return jsonError("This competition is temporarily quarantined pending official 2026/27 fixture reconciliation.", 423);
     }
-    if (typeof row.providerId === "string" && isQuarantinedMatchId(row.providerId)) {
+    const relatedMatchId = typeof row.providerId === "string" ? row.providerId :
+      typeof row.matchId === "string" ? row.matchId : null;
+    if (relatedMatchId && isQuarantinedMatchId(relatedMatchId)) {
       return jsonError("This provider match is explicitly excluded from production data.", 423);
     }
     return NextResponse.json({ ok: true, row });
