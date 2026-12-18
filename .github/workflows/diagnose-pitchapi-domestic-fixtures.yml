@@ -1,0 +1,30 @@
+name: Diagnose PitchAPI domestic fixture mappings
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: football-lab-pitchapi-domestic-diagnostics
+  cancel-in-progress: false
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check diagnostic syntax
+        run: node --check scripts/diagnose-pitchapi-domestic-fixtures.mjs
+      - name: Run read-only PitchAPI fixture diagnostics
+        env:
+          PITCHAPI_API_KEY: ${{ secrets.PITCHAPI_API_KEY }}
+          PITCHAPI_BASE_URL: https://api.pitchapi.dev/v1
+        run: node scripts/diagnose-pitchapi-domestic-fixtures.mjs
