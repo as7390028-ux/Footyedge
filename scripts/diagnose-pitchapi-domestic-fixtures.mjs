@@ -51,7 +51,7 @@ function summarize(target, league, matches) {
     ids.set(id, (ids.get(id) || 0) + 1);
     const home = teamOf(match, "home"), away = teamOf(match, "away");
     for (const team of [home, away]) {
-      const key = String(team.id ?? "NO_ID") + "|" + team.name;
+      const key = team.id ? String(team.id) : "NAME:" + team.name;
       teams.set(key, { id: team.id, name: team.name });
     }
     const pair = [String(home.id), String(away.id)].sort().join(" vs ");
