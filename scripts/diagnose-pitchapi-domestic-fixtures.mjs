@@ -118,7 +118,7 @@ async function main() {
       norm(item.name) === target.name &&
       target.countries.map(norm).includes(norm(item.country_code ?? item.country))
     );
-  console.log("\nDiagnostic complete. PitchAPI requests attempted: " + requests +
+    if (candidates.length !== 1) {
       console.log(JSON.stringify({ competition: target.key, mapping: candidates.length === 0 ? "not found" : "ambiguous",
         candidates: candidates.map(item => ({ id: item.id, name: item.name, country: item.country_code ?? item.country ?? null })) }));
       continue;
@@ -135,7 +135,7 @@ async function main() {
       "/matches?season=" + encodeURIComponent(SEASON) + "&status=all");
     summarize(target, league, getMatches(body));
   }
-  console.log("\\nDiagnostic complete. PitchAPI requests attempted: " + requests +
+  console.log("\nDiagnostic complete. PitchAPI requests attempted: " + requests +
     ". No Appwrite connection or database writes were made.");
 }
 main().catch(error => {
