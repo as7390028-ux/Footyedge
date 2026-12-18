@@ -43,7 +43,7 @@ async function get(path) {
   return body;
 }
 function summarize(target, league, matches) {
-  const ids = new Map(), teams = new Map(), pairs = new Map();
+  const ids = new Map(), teams = new Map(), directionalPairs = new Map(), unorderedPairs = new Map(), teamFixtures = new Map(), fixtureRows = [];
   const statuses = {}, months = {}, rounds = {}, stages = {}, groups = {};
   const outsideSeason = [];
   for (const match of matches) {
@@ -54,8 +54,23 @@ function summarize(target, league, matches) {
       const key = team.id ? String(team.id) : "NAME:" + team.name;
       teams.set(key, { id: team.id, name: team.name });
     }
-    const pair = [String(home.id), String(away.id)].sort().join(" vs ");
-    pairs.set(pair, (pairs.get(pair) || 0) + 1);
+    const homeId = String(home.id ?? "MISSING_HOME");
+    const awayId = String(away.id ?? "MISSING_AWAY");
+    const directionKey = homeId + " -> " + awayId;
+    const unorderedKey = [homeId, awayId].sort().join(" <-> ");
+    const kickoffValue = pick(match?.time_utc, match?.kickoff_at, match?.date) ?? null;
+    const fixture = { id, home: home.name, homeId, away: away.name, awayId, kickoff: kickoffValue,
+      status: String(match?.status ?? "MISSING").toLowerCase() };
+    if (!directionalPairs.has(directionKey)) directionalPairs.set(directionKey, []);
+    directionalPairs.get(directionKey).push(fixture);
+    unorderedPairs.set(unorderedKey, (unorderedPairs.get(unorderedKey) || 0) + 1);
+    for (const [teamId, side, teamName] of [[homeId, "home", home.name], [awayId, "away", away.name]]) {
+      if (!teamFixtures.has(teamId)) teamFixtures.set(teamId, { id: teamId, name: teamName, home: 0, away: 0, total: 0 });
+      const counts = teamFixtures.get(teamId);
+      counts[side]++;
+      counts.total++;
+    }
+    fixtureRows.push(fixture);
     const status = String(match?.status ?? "MISSING").toLowerCase();
     statuses[status] = (statuses[status] || 0) + 1;
     const kickoff = pick(match?.time_utc, match?.kickoff_at, match?.date);
@@ -75,7 +90,10 @@ function summarize(target, league, matches) {
     if (group !== undefined) groups[String(group)] = (groups[String(group)] || 0) + 1;
   }
   const duplicateIds = [...ids.entries()].filter(([, count]) => count > 1);
-  const repeatedPairs = [...pairs.entries()].filter(([, count]) => count > 2);
+  const repeatedDirectionalFixtures = [...directionalPairs.entries()]
+    .filter(([, rows]) => rows.length > 1)
+    .map(([pair, rows]) => ({ pair, count: rows.length, fixtures: rows }));
+  const unorderedPairsOverTwo = [...unorderedPairs.entries()].filter(([, count]) => count > 2);
   console.log("\\n=== " + target.key + " ===");
   console.log(JSON.stringify({
     providerLeagueId: league.id,
@@ -87,7 +105,12 @@ function summarize(target, league, matches) {
     duplicateMatchIdSamples: duplicateIds.slice(0, 20),
     uniqueTeamCount: teams.size,
     teams: [...teams.values()].sort((a, b) => String(a.name).localeCompare(String(b.name))),
-    repeatedHomeAwayPairsOverTwo: repeatedPairs.slice(0, 30),
+    repeatedDirectionalFixturesOverOne: repeatedDirectionalFixtures,
+    unorderedTeamPairsOverTwo: unorderedPairsOverTwo.slice(0, 50),
+    perTeamFixtureCounts: [...teamFixtures.values()].sort((a, b) => a.name.localeCompare(b.name)),
+    totalHomeFixtures: [...teamFixtures.values()].reduce((n, row) => n + row.home, 0),
+    totalAwayFixtures: [...teamFixtures.values()].reduce((n, row) => n + row.away, 0),
+    fixtureRows: fixtureRows.sort((a, b) => String(a.kickoff).localeCompare(String(b.kickoff))),
     statusCounts: statuses,
     kickoffMonthCounts: months,
     roundCounts: rounds,
