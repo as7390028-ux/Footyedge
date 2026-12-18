@@ -1,0 +1,109 @@
+import { Client, TablesDB, Query } from "node-appwrite";
+
+const endpoint = process.env.APPWRITE_ENDPOINT || "https://sgp.cloud.appwrite.io/v1";
+const projectId = process.env.APPWRITE_PROJECT_ID || "6b24fef5000f5d237cd9";
+const apiKey = process.env.APPWRITE_API_KEY;
+const databaseId = process.env.APPWRITE_DATABASE_ID || "football_lab";
+
+if (!apiKey) throw new Error("Missing APPWRITE_API_KEY.");
+const client = new Client().setEndpoint(endpoint).setProject(projectId).setKey(apiKey);
+const db = new TablesDB(client);
+
+const V = (key, size = 255) => ({ key, type: "varchar", size });
+const T = (key) => ({ key, type: "longtext" });
+const I = (key) => ({ key, type: "integer" });
+const F = (key) => ({ key, type: "float" });
+const B = (key) => ({ key, type: "boolean" });
+const D = (key) => ({ key, type: "datetime" });
+
+const schema = [
+  { id:"competitions", name:"Competitions", columns:[V("competitionKey",80),V("providerId",100),V("name"),V("country"),V("gender",30),V("type",40),B("active")], indexes:[["uq_competition_key","unique",["competitionKey"]]] },
+  { id:"seasons", name:"Seasons", columns:[V("seasonKey",30),D("startDate"),D("endDate"),B("active")], indexes:[["uq_season_key","unique",["seasonKey"]]] },
+  { id:"teams", name:"Teams", columns:[V("providerId",100),V("name"),V("shortName",100),V("country"),V("logoUrl",1000),V("stadium"),V("provider"),D("sourceUpdatedAt")], indexes:[["uq_team_provider","unique",["provider","providerId"]],["ix_team_name","key",["name"]]] },
+  { id:"players", name:"Players", columns:[V("providerId",100),V("fullName"),D("dateOfBirth"),V("nationality"),V("position",80),V("preferredFoot",20),V("photoUrl",1000),V("provider"),D("sourceUpdatedAt")], indexes:[["uq_player_provider","unique",["provider","providerId"]],["ix_player_name","key",["fullName"]]] },
+  { id:"competition_teams", name:"Competition Teams", columns:[V("competitionKey",80),V("season",20),V("teamId",100),V("providerTeamId",100)], indexes:[["uq_comp_team_season","unique",["competitionKey","season","teamId"]]] },
+  { id:"matches", name:"Matches", columns:[V("providerId",100),V("provider",40),V("competitionKey",80),V("season",20),V("homeTeamId",100),V("awayTeamId",100),D("kickoffAt"),V("status",40),I("homeScore"),I("awayScore"),V("venue"),V("referee"),I("attendance"),D("sourceUpdatedAt"),D("fetchedAt")], indexes:[["uq_match_provider","unique",["provider","providerId"]],["ix_match_scope_kickoff","key",["season","competitionKey","kickoffAt"]]] },
+  { id:"match_events", name:"Match Events", columns:[V("competitionKey",80),V("season",20),V("matchId",100),V("providerEventId",100),V("type",60),I("minute"),I("extraMinute"),V("teamId",100),V("playerId",100),V("relatedPlayerId",100),F("x"),F("y"),T("payload")], indexes:[["uq_event_provider","unique",["matchId","providerEventId"]],["ix_events_match","key",["matchId"]]] },
+  { id:"match_lineups", name:"Match Lineups", columns:[V("competitionKey",80),V("season",20),V("matchId",100),V("teamId",100),V("playerId",100),B("isStarting"),I("shirtNumber"),V("position",50),V("formation",30),V("lineupStatus",40),F("x"),F("y")], indexes:[["uq_lineup_player","unique",["matchId","teamId","playerId"]],["ix_lineups_match","key",["matchId"]]] },
+  { id:"team_match_stats", name:"Team Match Stats", columns:[V("competitionKey",80),V("season",20),V("matchId",100),V("teamId",100),V("period",30),T("metrics"),V("metricSource",80),D("sourceUpdatedAt")], indexes:[["uq_team_stats_period","unique",["matchId","teamId","period"]],["ix_team_stats_match","key",["matchId"]]] },
+  { id:"player_match_stats", name:"Player Match Stats", columns:[V("competitionKey",80),V("season",20),V("matchId",100),V("playerId",100),V("teamId",100),I("minutes"),T("metrics"),V("metricSource",80),D("sourceUpdatedAt")], indexes:[["uq_player_match_stats","unique",["matchId","playerId"]],["ix_player_stats_match","key",["matchId"]]] },
+  { id:"shots", name:"Shots", columns:[V("competitionKey",80),V("season",20),V("matchId",100),V("providerShotId",100),V("teamId",100),V("playerId",100),F("x"),F("y"),F("xg"),F("xgot"),V("outcome",50),V("bodyPart",50),I("minute"),T("payload")], indexes:[["uq_shot_provider","unique",["matchId","providerShotId"]],["ix_shots_match","key",["matchId"]]] },
+  { id:"standings", name:"Standings", columns:[V("competitionKey",80),V("season",20),V("teamId",100),V("tableGroup",80),I("rank"),I("played"),I("won"),I("drawn"),I("lost"),I("goalsFor"),I("goalsAgainst"),I("goalDifference"),I("points"),T("payload")], indexes:[["uq_standing_team","unique",["competitionKey","season","teamId","tableGroup"]]] },
+  { id:"raw_api_responses", name:"Raw API Responses", columns:[V("provider",40),V("endpoint",500),T("params"),T("response"),D("fetchedAt"),V("entityType",80),V("entityId",100),V("contentHash",128)], indexes:[["ix_raw_endpoint_fetched","key",["endpoint","fetchedAt"]]] },
+  { id:"import_runs", name:"Import Runs", columns:[V("jobName",100),V("status",40),I("requestsUsed"),I("inserted"),I("updated"),I("skipped"),I("errors"),D("startedAt"),D("finishedAt"),T("details")], indexes:[["ix_import_started","key",["startedAt"]]] },
+  { id:"data_quality_issues", name:"Data Quality Issues", columns:[V("entityType",80),V("entityId",100),V("field",100),V("issueType",80),T("details"),V("competitionKey",80),V("season",20),D("detectedAt"),B("resolved")], indexes:[["ix_quality_entity","key",["entityType","entityId"]],["ix_quality_scope","key",["season","competitionKey"]]] },
+  { id:"prediction_runs", name:"Prediction Runs", columns:[V("competitionKey",80),V("season",20),V("matchId",100),V("modelName",100),V("modelVersion",80),T("probabilities"),T("expectedGoals"),T("featureSnapshot"),D("generatedAt"),V("methodology",100)], indexes:[["ix_prediction_match","key",["matchId"]],["ix_prediction_scope","key",["season","competitionKey"]]] }
+];
+
+const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+async function waitForAvailable(read, label) {
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const resource = await read();
+    if (resource.status === "available") return resource;
+    if (resource.status === "failed") throw new Error(label + " entered failed status.");
+    await sleep(1500);
+  }
+  throw new Error("Timed out waiting for " + label + " to become available.");
+}
+async function listAll(listFn) {
+  const result = await listFn([Query.limit(100)]);
+  return result;
+}
+async function ensureColumn(databaseId, tableId, column) {
+  const existing = await listAll((queries) => db.listColumns({ databaseId, tableId, queries }));
+  const found = existing.columns.find(item => item.key === column.key);
+  if (found) {
+    if (found.type !== column.type) throw new Error(tableId + "." + column.key + " exists as " + found.type + "; expected " + column.type + ". No changes made.");
+    return false;
+  }
+  const common = { databaseId, tableId, key: column.key, required: false };
+  if (column.type === "varchar") await db.createVarcharColumn({ ...common, size: column.size });
+  else if (column.type === "longtext") await db.createLongtextColumn(common);
+  else if (column.type === "integer") await db.createIntegerColumn(common);
+  else if (column.type === "float") await db.createFloatColumn(common);
+  else if (column.type === "boolean") await db.createBooleanColumn(common);
+  else if (column.type === "datetime") await db.createDatetimeColumn(common);
+  else throw new Error("Unsupported column type: " + column.type);
+  await waitForAvailable(
+    async () => (await db.getColumn({ databaseId, tableId, key: column.key })),
+    tableId + "." + column.key
+  );
+  return true;
+}
+
+const database = await db.get({ databaseId });
+console.log("Connected to Appwrite database:", database.name, "(" + database.$id + ")");
+const tableList = await listAll((queries) => db.listTables({ databaseId, queries }));
+let createdTables = 0, createdColumns = 0, createdIndexes = 0;
+for (const spec of schema) {
+  let table = tableList.tables.find(item => item.$id === spec.id);
+  if (!table) {
+    table = await db.createTable({ databaseId, tableId: spec.id, name: spec.name, permissions: [] });
+    createdTables++;
+    console.log("Created table:", spec.id);
+  } else {
+    console.log("Table exists:", spec.id);
+  }
+  await waitForAvailable(
+    async () => db.getTable({ databaseId, tableId: spec.id }),
+    "table " + spec.id
+  );
+  for (const column of spec.columns) {
+    if (await ensureColumn(databaseId, spec.id, column)) {
+      createdColumns++;
+      console.log("  Created column:", column.key);
+    }
+  }
+  const indexList = await listAll((queries) => db.listIndexes({ databaseId, tableId: spec.id, queries }));
+  for (const [key, type, columns] of spec.indexes) {
+    if (indexList.indexes.some(index => index.key === key)) continue;
+    await db.createIndex({ databaseId, tableId: spec.id, key, type, columns });
+    await waitForAvailable(
+      async () => db.getIndex({ databaseId, tableId: spec.id, key }),
+      "index " + spec.id + "." + key
+    );
+    createdIndexes++;
+    console.log("  Created index:", key);
+  }
+}
+console.log(JSON.stringify({ status:"success", databaseId, tables: schema.length, createdTables, createdColumns, createdIndexes, permissions:"No table-level public permissions granted" }, null, 2));
