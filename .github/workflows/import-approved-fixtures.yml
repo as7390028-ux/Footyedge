@@ -1,10 +1,10 @@
-name: Import approved 2026/27 fixtures
+name: Legacy alias - integrated Football Lab data pipeline
 
 on:
   workflow_dispatch:
     inputs:
       confirm_production_import:
-        description: "Enable writes to the private Appwrite production database"
+        description: "Write approved 2026/27 data to private Appwrite TablesDB"
         required: true
         type: boolean
         default: false
@@ -12,8 +12,12 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: football-lab-pitchapi-production-pipeline
+  cancel-in-progress: false
+
 jobs:
-  import-fixtures:
+  integrated-pipeline:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -25,13 +29,15 @@ jobs:
           node-version: 22
       - name: Install Appwrite SDK
         run: npm install --no-save node-appwrite@^26.0.0
-      - name: Validate and import approved fixtures
+      - name: Validate pipeline syntax
+        run: node --check scripts/run-production-data-pipeline.mjs
+      - name: Run integrated quota-aware pipeline
         env:
-          PITCHAPI_API_KEY: ${{ secrets.PITCHAPI_API_KEY }}
+          PITCHAPI_API_KEY: \${{ secrets.PITCHAPI_API_KEY }}
           PITCHAPI_BASE_URL: https://api.pitchapi.dev/v1
-          APPWRITE_ENDPOINT: ${{ vars.APPWRITE_ENDPOINT }}
-          APPWRITE_PROJECT_ID: ${{ vars.APPWRITE_PROJECT_ID }}
-          APPWRITE_DATABASE_ID: ${{ vars.APPWRITE_DATABASE_ID }}
-          APPWRITE_API_KEY: ${{ secrets.APPWRITE_API_KEY }}
-          CONFIRM_PRODUCTION_IMPORT: ${{ inputs.confirm_production_import }}
-        run: node scripts/import-approved-fixtures.mjs
+          APPWRITE_ENDPOINT: \${{ vars.APPWRITE_ENDPOINT }}
+          APPWRITE_PROJECT_ID: \${{ vars.APPWRITE_PROJECT_ID }}
+          APPWRITE_DATABASE_ID: \${{ vars.APPWRITE_DATABASE_ID }}
+          APPWRITE_API_KEY: \${{ secrets.APPWRITE_API_KEY }}
+          CONFIRM_PRODUCTION_IMPORT: \${{ inputs.confirm_production_import }}
+        run: node scripts/run-production-data-pipeline.mjs
