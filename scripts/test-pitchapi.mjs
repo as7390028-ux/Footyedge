@@ -27,6 +27,22 @@ const normalize = (value) => String(value ?? "")
   .replace(/[^a-z0-9]+/g, " ")
   .trim();
 
+function getLeagueList(body) {
+  // The documented envelope is { data: ... }; the live catalogue currently
+  // returns { data: { leagues: [...] } }. Accept both without guessing.
+  if (Array.isArray(body?.data)) return body.data;
+  if (Array.isArray(body?.data?.leagues)) return body.data.leagues;
+  return null;
+}
+
+function getSeasonLabel(season) {
+  if (typeof season === "string") return season;
+  if (season && typeof season === "object") {
+    return season.name ?? season.season ?? season.id ?? null;
+  }
+  return null;
+}
+
 async function main() {
   const response = await fetch(`${baseUrl}/leagues`, {
     headers: { "X-API-KEY": apiKey, Accept: "application/json" },
@@ -38,7 +54,7 @@ async function main() {
   try {
     body = responseText ? JSON.parse(responseText) : null;
   } catch {
-    // Keep the diagnostic below useful when an upstream proxy returns HTML or plain text.
+    // The diagnostic below reports non-JSON responses without exposing credentials.
   }
 
   if (!response.ok) {
@@ -47,46 +63,61 @@ async function main() {
     throw new Error(`PitchAPI returned HTTP ${response.status} (${code}): ${message}`);
   }
 
-  if (!body || !Array.isArray(body.data)) {
+  const catalogue = getLeagueList(body);
+  if (!catalogue) {
     const shape = body && typeof body === "object"
       ? Object.keys(body).join(", ") || "(empty object)"
       : typeof body;
-    const preview = responseText.slice(0, 600).replace(/\\s+/g, " ").trim();
+    const preview = responseText.slice(0, 600).replace(/\s+/g, " ").trim();
     console.error("Unexpected successful response from GET /leagues.");
     console.error(`HTTP status: ${response.status}`);
     console.error(`Content-Type: ${response.headers.get("content-type") || "not provided"}`);
     console.error(`Top-level JSON keys: ${shape}`);
+    console.error(`data value type: ${Array.isArray(body?.data) ? "array" : typeof body?.data}`);
     console.error(`Response preview (first 600 characters): ${preview || "(empty response)" }`);
-    throw new Error("PitchAPI response shape differs from the documented { data: [...] } envelope; diagnostics printed above.");
+    throw new Error("PitchAPI /leagues response did not contain data as an array or data.leagues as an array.");
   }
 
-  const catalogue = body.data;
-  console.log(`PitchAPI authentication successful. Catalogue contains ${catalogue.length} competitions.`);
+  const validCatalogue = catalogue.filter((league) =>
+    league && typeof league === "object" &&
+    typeof league.id === "string" &&
+    typeof league.name === "string"
+  );
+  if (validCatalogue.length !== catalogue.length) {
+    console.warn(`Ignored ${catalogue.length - validCatalogue.length} malformed league record(s).`);
+  }
+
+  console.log(`PitchAPI authentication successful. Catalogue contains ${validCatalogue.length} valid competitions.`);
+  console.log(`Catalogue response shape: ${Array.isArray(body.data) ? "data[]" : "data.leagues[]"}.`);
 
   let matched = 0;
   for (const target of approved) {
-    const found = catalogue.find((league) => {
+    const targetNames = target.names.map(normalize);
+    const targetCountries = target.countries.map(normalize);
+    const candidates = validCatalogue.filter((league) => {
       const name = normalize(league.name);
       const country = normalize(league.country_code ?? league.country);
-      return target.names.map(normalize).includes(name) &&
-        target.countries.map(normalize).includes(country);
+      return targetNames.includes(name) && targetCountries.includes(country);
     });
 
-    if (!found) {
-      console.log(`NOT MATCHED: ${target.key} (no provider ID guessed)`);
+    if (candidates.length !== 1) {
+      const reason = candidates.length === 0 ? "no exact name/country match" : "multiple exact matches";
+      console.log(`NOT MATCHED: ${target.key} (${reason}; ${candidates.length} candidates)`);
       continue;
     }
 
+    const found = candidates[0];
     matched += 1;
     const seasons = Array.isArray(found.seasons)
-      ? found.seasons.map((season) => typeof season === "string" ? season : season?.name ?? season?.season ?? season?.id).filter(Boolean)
+      ? found.seasons.map(getSeasonLabel).filter(Boolean)
       : [];
     console.log(JSON.stringify({
       approvedKey: target.key,
       providerId: found.id,
       providerName: found.name,
       countryCode: found.country_code ?? null,
-      availableSeasons: seasons
+      availableSeasons: seasons,
+      has2026_27Season: seasons.some((season) => ["2026/2027", "2027", "2026/27"].includes(String(season)))
     }));
   }
 
