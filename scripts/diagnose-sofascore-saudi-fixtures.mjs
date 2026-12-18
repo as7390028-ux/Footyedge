@@ -67,7 +67,7 @@ async function pitchGet(path) {
   return body;
 }
 
-function getSofaEvents(body) {
+function parseSofaEvents(body) {
   if (Array.isArray(body?.events)) return body.events;
   if (Array.isArray(body?.data?.events)) return body.data.events;
   throw new Error("Unexpected SofaScore event response shape; expected events[].");
@@ -100,7 +100,7 @@ async function getSofaEvents(seasonId, direction) {
       "/season/" + seasonId + "/events/" + direction + "/" + page;
     const body = await fetchJson(url, { label: "SofaScore " + direction + " page " + page, allow404: true });
     if (!body) break;
-    const events = getSofaEvents(body);
+    const events = parseSofaEvents(body);
     for (const event of events) {
       if (event?.id === undefined || event?.id === null) continue;
       const id = String(event.id);
