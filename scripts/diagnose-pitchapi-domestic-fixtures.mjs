@@ -42,11 +42,41 @@ async function get(path) {
   }
   return body;
 }
+function collectMetadataFields(value, prefix, output, depth = 0) {
+  if (depth > 3 || value === null || typeof value !== "object") return;
+  const entries = Array.isArray(value)
+    ? value.slice(0, 3).map((item, index) => [String(index), item])
+    : Object.entries(value);
+  for (const [key, child] of entries) {
+    const path = prefix ? prefix + "." + key : key;
+    if (/(round|week|matchday|stage|phase|group|leg|season|competition|fixture)/i.test(key)) {
+      const field = output.get(path) || { count: 0, samples: [] };
+      field.count++;
+      let sample = child;
+      if (child && typeof child === "object") {
+        sample = Array.isArray(child) ? "[array]" : {
+          id: child.id ?? null,
+          name: child.name ?? null,
+          code: child.code ?? null,
+          label: child.label ?? null
+        };
+      }
+      const serialized = JSON.stringify(sample);
+      if (serialized !== undefined && field.samples.length < 12 && !field.samples.includes(serialized)) {
+        field.samples.push(serialized);
+      }
+      output.set(path, field);
+    }
+    if (child && typeof child === "object") collectMetadataFields(child, path, output, depth + 1);
+  }
+}
 function summarize(target, league, matches) {
   const ids = new Map(), teams = new Map(), directionalPairs = new Map(), unorderedPairs = new Map(), teamFixtures = new Map(), fixtureRows = [];
   const statuses = {}, months = {}, rounds = {}, stages = {}, groups = {};
   const outsideSeason = [];
+  const metadataFields = new Map();
   for (const match of matches) {
+    collectMetadataFields(match, "match", metadataFields);
     const id = String(match?.id ?? "MISSING_ID");
     ids.set(id, (ids.get(id) || 0) + 1);
     const home = teamOf(match, "home"), away = teamOf(match, "away");
@@ -116,6 +146,7 @@ function summarize(target, league, matches) {
     roundCounts: rounds,
     stageCounts: stages,
     groupCounts: groups,
+    candidateMetadataFields: Object.fromEntries([...metadataFields.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([key, value]) => [key, value])),
     outside2026_27DateWindowCount: outsideSeason.length,
     outside2026_27DateWindowSamples: outsideSeason.slice(0, 20),
     sampleFixtures: matches.slice(0, 8).map(match => ({
