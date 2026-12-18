@@ -34,6 +34,76 @@ const approved = [
   { key:"eredivisie", names:["eredivisie"], countries:["ned","nld","netherlands"] },
   { key:"saudi-pro-league", names:["saudi pro league"], countries:["ksa","sau","saudi arabia"] }
 ];
+// Verified against the official Saudi Pro League 2026/27 revised fixture calendar.
+// Kickoff times are converted from Saudi Arabia time (UTC+3) to UTC.
+// Match IDs are the stable PitchAPI IDs observed in the fixture preflight.
+const SAUDI_RESCHEDULE_SOURCE = "https://images.spl.com.sa/image/private/fl_attachment/prd/m54jmnwpd2embhoz8bvb.pdf";
+const SAUDI_RESCHEDULED_KICKOFFS = Object.freeze({
+  // Original 5 Nov round -> official Matchweek 13
+  "m_03Zo52":"2026-11-28T12:15:00.000Z",
+  "m_1T3GDL":"2026-11-26T15:05:00.000Z",
+  "m_4L8CPp":"2026-11-28T17:30:00.000Z",
+  "m_2wgXuN":"2026-11-27T12:15:00.000Z",
+  "m_4Dm3W9":"2026-11-26T14:25:00.000Z",
+  "m_3yHUaq":"2026-11-27T14:20:00.000Z",
+  "m_2hHndE":"2026-11-27T17:30:00.000Z",
+  "m_4bEimT":"2026-11-28T14:20:00.000Z",
+  "m_0kk1Pt":"2026-11-26T17:30:00.000Z",
+  // Original 20 Nov round -> official Matchweek 14
+  "m_2PdyzE":"2026-12-04T15:15:00.000Z",
+  "m_2nc6Ss":"2026-12-04T17:30:00.000Z",
+  "m_4HfCh4":"2026-12-04T12:40:00.000Z",
+  "m_1WT7cr":"2026-12-03T17:30:00.000Z",
+  "m_30r25V":"2026-12-04T12:55:00.000Z",
+  "m_24smAv":"2026-12-05T12:15:00.000Z",
+  "m_3HbnWW":"2026-12-05T14:40:00.000Z",
+  "m_45cqSV":"2026-12-03T14:40:00.000Z",
+  "m_0sfpwB":"2026-12-03T14:45:00.000Z",
+  // Original 26 Nov round -> official Matchweek 15
+  "m_4WNud8":"2026-12-12T17:30:00.000Z",
+  "m_13WXAm":"2026-12-10T12:30:00.000Z",
+  "m_255Pbt":"2026-12-10T17:30:00.000Z",
+  "m_1UHime":"2026-12-11T17:30:00.000Z",
+  "m_1iDXrp":"2026-12-11T14:50:00.000Z",
+  "m_2rJQtR":"2026-12-11T11:40:00.000Z",
+  "m_1EC1v2":"2026-12-12T14:25:00.000Z",
+  "m_47xpY9":"2026-12-10T14:45:00.000Z",
+  "m_4SGmNj":"2026-12-12T12:40:00.000Z",
+  // Original 3 Dec round -> official Matchweek 16
+  "m_1dx3Yv":"2026-12-16T14:30:00.000Z",
+  "m_1aCNJ6":"2026-12-16T14:45:00.000Z",
+  "m_2LvSOg":"2026-12-16T17:30:00.000Z",
+  "m_0XhorB":"2026-12-17T17:30:00.000Z",
+  "m_4Y85Cc":"2026-12-15T14:50:00.000Z",
+  "m_2Q61q8":"2026-12-18T17:30:00.000Z",
+  "m_2E66mK":"2026-12-15T17:30:00.000Z",
+  "m_3KBiXT":"2026-12-18T13:00:00.000Z",
+  "m_3x6tE0":"2026-12-17T14:45:00.000Z",
+  // Original 10 Dec round -> official Matchweek 17
+  "m_1g4cYi":"2027-01-02T14:55:00.000Z",
+  "m_06Ucoy":"2027-01-01T14:00:00.000Z",
+  "m_1Txoyw":"2027-01-02T13:30:00.000Z",
+  "m_20D4CF":"2026-12-31T13:10:00.000Z",
+  "m_2KiMs5":"2027-01-02T17:30:00.000Z",
+  "m_0VYGAe":"2027-01-01T17:30:00.000Z",
+  "m_3e5FLP":"2026-12-31T15:10:00.000Z",
+  "m_2QTUQb":"2026-12-31T17:30:00.000Z",
+  "m_3piMNP":"2027-01-01T12:50:00.000Z",
+  // Original 14 Dec round -> official Matchweek 18
+  "m_2CDuUu":"2027-01-07T17:30:00.000Z",
+  "m_0njQGt":"2027-01-08T13:35:00.000Z",
+  "m_4MvmgT":"2027-01-07T13:35:00.000Z",
+  "m_0kUjCF":"2027-01-09T15:00:00.000Z",
+  "m_095GAk":"2027-01-09T17:30:00.000Z",
+  "m_107kaQ":"2027-01-07T15:10:00.000Z",
+  "m_2F1i7V":"2027-01-08T14:45:00.000Z",
+  "m_3bV3b9":"2027-01-08T17:30:00.000Z",
+  "m_0gt0tm":"2027-01-09T12:30:00.000Z"
+});
+if (Object.keys(SAUDI_RESCHEDULED_KICKOFFS).length !== 54 ||
+    Object.values(SAUDI_RESCHEDULED_KICKOFFS).some(value => Number.isNaN(Date.parse(value)))) {
+  throw new Error("Saudi revised fixture calendar mapping failed its 54-entry validation.");
+}
 const endpoints = [
   { key:"match", path:"", priority:1 },
   { key:"events", path:"/events", priority:2 },
@@ -362,6 +432,31 @@ async function syncFixtures() {
     const matches=unwrap(body,"matches");
     const seen=new Set();
     const normalized=matches.map(item=>normalizeMatch(item,target,league));
+    const mappedSaudiIds=new Set();
+    if (target.key==="saudi-pro-league") {
+      for (const row of normalized) {
+        const revisedKickoff=SAUDI_RESCHEDULED_KICKOFFS[row.data.providerId];
+        if (!revisedKickoff) continue;
+        const originalKickoffAt=row.data.kickoffAt;
+        row.data.kickoffAt=revisedKickoff;
+        // The official calendar supersedes PitchAPI's stale postponed status/date.
+        row.data.status="scheduled";
+        mappedSaudiIds.add(row.data.providerId);
+        console.log("RESCHEDULED_FIXTURE "+JSON.stringify({
+          providerMatchId:row.data.providerId,
+          homeTeam:row.home.name || row.home.id,
+          awayTeam:row.away.name || row.away.id,
+          originalKickoffAt,
+          revisedKickoffAt:revisedKickoff,
+          source:SAUDI_RESCHEDULE_SOURCE
+        }));
+      }
+      const missing=[...Object.keys(SAUDI_RESCHEDULED_KICKOFFS)].filter(id=>!mappedSaudiIds.has(id));
+      if (missing.length) {
+        throw new Error("Saudi revised-calendar validation failed; PitchAPI did not return all 54 expected match IDs: "+missing.join(", "));
+      }
+      console.log("Saudi revised calendar verified: "+mappedSaudiIds.size+"/54 fixtures remapped.");
+    }
     const postponed=normalized.filter(row=>normalize(row.data.status).includes("postponed"));
     const rows=normalized.filter(row=>!normalize(row.data.status).includes("postponed"));
     for (const row of rows) {
@@ -369,7 +464,7 @@ async function syncFixtures() {
       if (seen.has(row.data.providerId)) throw new Error("Duplicate fixture ID in "+target.key);
       seen.add(row.data.providerId);
     }
-    console.log(target.key+": excluded "+postponed.length+" postponed fixture(s) from production sync.");
+    console.log(target.key+": excluded "+postponed.length+" genuinely postponed fixture(s) from production sync.");
     for (const item of postponed) {
       console.log("POSTPONED_FIXTURE "+JSON.stringify({
         competition:target.key,
