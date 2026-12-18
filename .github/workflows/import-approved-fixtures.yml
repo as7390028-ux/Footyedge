@@ -1,0 +1,37 @@
+name: Import approved 2026/27 fixtures
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_production_import:
+        description: "Enable writes to the private Appwrite production database"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  import-fixtures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Appwrite SDK
+        run: npm install --no-save node-appwrite@^26.0.0
+      - name: Validate and import approved fixtures
+        env:
+          PITCHAPI_API_KEY: ${{ secrets.PITCHAPI_API_KEY }}
+          PITCHAPI_BASE_URL: https://api.pitchapi.dev/v1
+          APPWRITE_ENDPOINT: ${{ vars.APPWRITE_ENDPOINT }}
+          APPWRITE_PROJECT_ID: ${{ vars.APPWRITE_PROJECT_ID }}
+          APPWRITE_DATABASE_ID: ${{ vars.APPWRITE_DATABASE_ID }}
+          APPWRITE_API_KEY: ${{ secrets.APPWRITE_API_KEY }}
+          CONFIRM_PRODUCTION_IMPORT: ${{ inputs.confirm_production_import }}
+        run: node scripts/import-approved-fixtures.mjs
