@@ -1,3 +1,0 @@
-export default function DashboardPage() {
-  return <main className="min-h-screen bg-[#080808] p-8 text-white"><p className="text-xs tracking-[0.2em] text-neutral-500">FOOTBALL LAB</p><h1 className="mt-3 text-3xl font-semibold">Dashboard foundation</h1><p className="mt-3 max-w-xl text-sm leading-6 text-neutral-400">The private dashboard shell will be built here. Access remains blocked until verified authentication is configured.</p></main>;
-}
