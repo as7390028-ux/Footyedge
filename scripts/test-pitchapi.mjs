@@ -33,13 +33,31 @@ async function main() {
     signal: AbortSignal.timeout(20_000)
   });
 
-  const body = await response.json().catch(() => null);
+  const responseText = await response.text();
+  let body = null;
+  try {
+    body = responseText ? JSON.parse(responseText) : null;
+  } catch {
+    // Keep the diagnostic below useful when an upstream proxy returns HTML or plain text.
+  }
+
   if (!response.ok) {
     const code = body?.error?.code || "UNKNOWN_ERROR";
-    throw new Error(`PitchAPI returned HTTP ${response.status} (${code}). Check the key, plan and API availability.`);
+    const message = body?.error?.message || "No structured error message was returned.";
+    throw new Error(`PitchAPI returned HTTP ${response.status} (${code}): ${message}`);
   }
+
   if (!body || !Array.isArray(body.data)) {
-    throw new Error("PitchAPI response did not contain the documented data array.");
+    const shape = body && typeof body === "object"
+      ? Object.keys(body).join(", ") || "(empty object)"
+      : typeof body;
+    const preview = responseText.slice(0, 600).replace(/\\s+/g, " ").trim();
+    console.error("Unexpected successful response from GET /leagues.");
+    console.error(`HTTP status: ${response.status}`);
+    console.error(`Content-Type: ${response.headers.get("content-type") || "not provided"}`);
+    console.error(`Top-level JSON keys: ${shape}`);
+    console.error(`Response preview (first 600 characters): ${preview || "(empty response)" }`);
+    throw new Error("PitchAPI response shape differs from the documented { data: [...] } envelope; diagnostics printed above.");
   }
 
   const catalogue = body.data;
