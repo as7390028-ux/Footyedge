@@ -29,7 +29,7 @@ jobs:
         run: node --check scripts/diagnose-pitchapi-domestic-fixtures.mjs
 
   diagnose:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
     needs: syntax
     runs-on: ubuntu-latest
     timeout-minutes: 5
