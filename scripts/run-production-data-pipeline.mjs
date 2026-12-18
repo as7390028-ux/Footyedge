@@ -1,12 +1,14 @@
 import { createHash } from "node:crypto";
 import { Client, TablesDB } from "node-appwrite";
 
-const BASE = (process.env.PITCHAPI_BASE_URL || "https://api.pitchapi.dev/v1").replace(/\/+$/, "");
-const PITCH_KEY = process.env.PITCHAPI_API_KEY;
-const APPWRITE_ENDPOINT = process.env.APPWRITE_ENDPOINT;
-const APPWRITE_PROJECT_ID = process.env.APPWRITE_PROJECT_ID;
-const APPWRITE_API_KEY = process.env.APPWRITE_API_KEY;
-const DATABASE_ID = process.env.APPWRITE_DATABASE_ID;
+// Strip accidental leading backslashes from GitHub Actions variables before use.
+const envValue = name => String(process.env[name] ?? "").trim().replace(/^\\+/, "");
+const BASE = (envValue("PITCHAPI_BASE_URL") || "https://api.pitchapi.dev/v1").replace(/\\/+$/, "");
+const PITCH_KEY = envValue("PITCHAPI_API_KEY");
+const APPWRITE_ENDPOINT = envValue("APPWRITE_ENDPOINT");
+const APPWRITE_PROJECT_ID = envValue("APPWRITE_PROJECT_ID");
+const APPWRITE_API_KEY = envValue("APPWRITE_API_KEY");
+const DATABASE_ID = envValue("APPWRITE_DATABASE_ID");
 const SEASON = "2026/27";
 const PROVIDER_SEASON = "2026/2027";
 const PROVIDER = "pitchapi";
@@ -16,7 +18,7 @@ const HARD_DAILY_CAP = DAILY_LIMIT - SAFETY_RESERVE;
 const RUN_CAP = 3000;
 const MAX_RETRIES = 3;
 const TIMEOUT_MS = 25000;
-const WRITE_ENABLED = process.env.CONFIRM_PRODUCTION_IMPORT === "true";
+const WRITE_ENABLED = envValue("CONFIRM_PRODUCTION_IMPORT").toLowerCase() === "true";
 const startedAt = new Date().toISOString();
 
 const approved = [
