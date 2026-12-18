@@ -32,6 +32,9 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ ta
   try {
     const { tablesDB, databaseId } = getTablesDB();
     const row = await tablesDB.getRow({ databaseId, tableId: target.tableId, rowId: target.rowId });
+    if (row.competitionKey === "super-lig" || row.competitionKey === "saudi-pro-league") {
+      return jsonError("This competition is temporarily quarantined pending official 2026/27 fixture reconciliation.", 423);
+    }
     return NextResponse.json({ ok: true, row });
   } catch {
     return jsonError("Record not found or unavailable.", 404);
