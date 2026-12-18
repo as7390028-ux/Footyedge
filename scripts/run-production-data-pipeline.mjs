@@ -104,6 +104,13 @@ if (Object.keys(SAUDI_RESCHEDULED_KICKOFFS).length !== 54 ||
     Object.values(SAUDI_RESCHEDULED_KICKOFFS).some(value => Number.isNaN(Date.parse(value)))) {
   throw new Error("Saudi revised fixture calendar mapping failed its 54-entry validation.");
 }
+// Official 2026/27 formats: both domestic leagues have 18 clubs playing a double round-robin (306 fixtures).
+// Sources: TFF 2026/27 Süper Lig regulations and the SPL 2026/27 fixture announcement.
+const EXPECTED_DOMESTIC_FORMATS = Object.freeze({
+  "super-lig": { teams: 18, matches: 306 },
+  "saudi-pro-league": { teams: 18, matches: 306 }
+});
+
 const endpoints = [
   { key:"match", path:"", priority:1 },
   { key:"events", path:"/events", priority:2 },
@@ -432,6 +439,17 @@ async function syncFixtures() {
     const matches=unwrap(body,"matches");
     const seen=new Set();
     const normalized=matches.map(item=>normalizeMatch(item,target,league));
+    const expectedFormat=EXPECTED_DOMESTIC_FORMATS[target.key];
+    if (expectedFormat) {
+      const clubIds=new Set(normalized.flatMap(row=>[row.home.id,row.away.id]));
+      console.log(target.key+" provider format check: "+clubIds.size+" clubs, "+normalized.length+
+        " fixtures; expected "+expectedFormat.teams+" clubs and "+expectedFormat.matches+" fixtures.");
+      if (clubIds.size!==expectedFormat.teams || normalized.length!==expectedFormat.matches) {
+        throw new Error("Competition mapping/data anomaly for "+target.key+": expected "+expectedFormat.teams+
+          " clubs and "+expectedFormat.matches+" fixtures, received "+clubIds.size+" clubs and "+normalized.length+
+          " fixtures. Refusing to import until the provider league mapping is verified.");
+      }
+    }
     const mappedSaudiIds=new Set();
     if (target.key==="saudi-pro-league") {
       for (const row of normalized) {
