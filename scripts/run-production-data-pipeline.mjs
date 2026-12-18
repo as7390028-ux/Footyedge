@@ -680,7 +680,7 @@ async function buildDerivedStandings(all) {
 async function main() {
   if (!PITCH_KEY) throw new Error("Missing PITCHAPI_API_KEY.");
   if (!APPWRITE_API_KEY || !DATABASE_ID) throw new Error("Missing Appwrite server configuration.");
-  for (const table of ["competitions","seasons","teams","competition_teams","matches","match_events","match_lineups",
+  for (const table of ["competitions","seasons","teams","players","competition_teams","matches","match_events","match_lineups",
     "team_match_stats","player_match_stats","shots","standings","raw_api_responses","import_runs"]) {
     await db.getTable({databaseId:DATABASE_ID,tableId:table});
   }
