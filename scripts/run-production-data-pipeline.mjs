@@ -440,7 +440,7 @@ async function syncFixtures() {
         const originalKickoffAt=row.data.kickoffAt;
         row.data.kickoffAt=revisedKickoff;
         // The official calendar supersedes PitchAPI's stale postponed status/date.
-        row.data.status="scheduled";
+        row.data.status="rescheduled";
         mappedSaudiIds.add(row.data.providerId);
         console.log("RESCHEDULED_FIXTURE "+JSON.stringify({
           providerMatchId:row.data.providerId,
