@@ -23,6 +23,14 @@ export const ALLOWED_COMPETITIONS = [
 
 export type AllowedCompetitionKey = typeof ALLOWED_COMPETITIONS[number]["key"];
 
+/** Temporary fail-closed hold until official 2026/27 fixtures are reconciled. */
+export const QUARANTINED_COMPETITIONS = ["super-lig", "saudi-pro-league"] as const;
+const quarantinedKeys = new Set<string>(QUARANTINED_COMPETITIONS);
+
+export function isQuarantinedCompetition(key: string): boolean {
+  return quarantinedKeys.has(key);
+}
+
 const allowedKeys = new Set<string>(ALLOWED_COMPETITIONS.map((item) => item.key));
 
 export function isAllowedCompetition(key: string): key is AllowedCompetitionKey {
