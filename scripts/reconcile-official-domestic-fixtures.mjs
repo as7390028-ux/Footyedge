@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 const BASE = (process.env.PITCHAPI_BASE_URL || "https://api.pitchapi.dev/v1").replace(/\/+$/, "");
 const KEY = process.env.PITCHAPI_API_KEY;
-const TFF_URL = "https://www.tff.org/Default.aspx?hafta=22&pageId=198";
+const TFF_URL = "https://www.tff.org/Default.aspx?hafta=22&macId=264304&pageId=198";
 const SPL_PDF = "https://images.spl.com.sa/image/private/fl_attachment/prd/m54jmnwpd2embhoz8bvb.pdf";
 const SEASON = "2026/2027";
 const TARGETS = [
@@ -70,7 +70,7 @@ function parseTffHtml(html) {
   const clean = html.replace(/<script\b[\s\S]*?<\/script>/gi," ").replace(/<style\b[\s\S]*?<\/style>/gi," ");
   const headingText = decode(clean.slice(0,Math.max(0,clean.search(/<table\b/i))));
   if (!/Trendyol\s+S[üu]per\s+Lig\s+2026.{0,10}2027\s+Sezonu\s+Fikst[üu]r\s+Listesi/i.test(decode(clean))) {
-    throw new Error("TFF response does not identify the 2026/27 Süper Lig fixture list; refusing to parse another season.");
+    throw new Error("TFF response does not identify the 2026/27 Süper Lig fixture list; response preview: "+decode(clean).slice(0,900));
   }
   const turkishTeams = new Set(["galatasaray","caykur rizespor","gaziantep","istanbul basaksehir","genclerbirligi","goztepe","konyaspor","alanyaspor","corum","amed","erzurumspor","kasimpasa","fenerbahce","besiktas","eyupspor","samsunspor","trabzonspor","kocaelispor"]);
   const fixtures = [];
