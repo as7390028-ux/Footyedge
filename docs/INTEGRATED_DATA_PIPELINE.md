@@ -54,7 +54,14 @@ The pipeline now verifies the domestic competition format before any fixture wri
 - Türkiye Süper Lig: 18 clubs and 306 fixtures for a double round-robin. The TFF's official 2026/27 regulations specify 18 clubs and a two-leg league format: https://www.tff.org/Resources/TFF/Documents/STATULER/2026-2027/2026-2027-sezonu-super-lig-musabakalari-statusu.pdf
 - Saudi Pro League: 18 clubs and 306 fixtures. The SPL's official 2026/27 fixture announcement confirms a 306-match, 34-round season: https://www.spl.com.sa/en/news/spl-announces-2026-27-rsl-fixture-schedule
 
-The 18 December 2026 provider preflight returned 468 Türkiye fixtures and 504 Saudi fixtures. Those counts do not match the official formats, so the integrated pipeline now stops with a clear error rather than importing potentially incorrect competition data. The provider league IDs/data must be resolved before any dry-run can pass or production import can be considered.
+The 18 December 2026 PitchAPI read-only diagnostic returned 468 Türkiye records and 504 Saudi records, each with 18 teams and unique provider match IDs. A corrected directional-pair audit found:
+
+- Türkiye: 306 distinct home-to-away pairings and 162 extra records spread across repeated directional pairings.
+- Saudi Arabia: 306 distinct home-to-away pairings and 198 extra records spread across repeated directional pairings. This includes 54 postponed records that have a corresponding rescheduled fixture record, plus 144 other repeated pairings.
+- The diagnostic exposes each repeated pairing with provider match IDs, kickoff timestamps and statuses. It also records each club's home/away/total fixture counts.
+- Examples confirm the issue is not limited to duplicate IDs: Gaziantep FK–Galatasaray appears twice with different provider IDs and kickoffs; Al Hazem–Al Nassr appears once as postponed and once at the revised official kickoff.
+
+The 306 distinct directional pairings are consistent with the official 306-match formats, but this does not yet prove which provider record is canonical for every pairing. The importer therefore continues to reject both competitions before any football rows are written. Do not remove records solely by count or by team pairing. The next reconciliation step is to match every repeated pairing to the official TFF/SPL fixture calendar and retain only the verified canonical record. The read-only diagnostic used three PitchAPI requests and made no Appwrite connection or writes.
 
 ## Running it
 
