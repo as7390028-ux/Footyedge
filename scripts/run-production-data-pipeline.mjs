@@ -43,7 +43,8 @@ const endpoints = [
   { key:"advanced-team", path:"/advanced", priority:8 },
   { key:"advanced-players", path:"/advanced/players", priority:9 },
   { key:"passing-network", path:"/advanced/network", priority:10 },
-  { key:"heatmaps", path:"/heatmaps", priority:11 }
+  { key:"heatmaps", path:"/heatmaps", priority:11 },
+  { key:"live-snapshot", path:"/live", priority:12 }
 ];
 
 const client = new Client().setEndpoint(APPWRITE_ENDPOINT || "https://sgp.cloud.appwrite.io/v1")
@@ -186,19 +187,28 @@ function normalizeMatch(match,target,league) {
   if (Number.isInteger(match.attendance)) data.attendance=match.attendance;
   return {data,home,away};
 }
-async function cachedPayload(matchId,endpoint) {
+async function cachedPayload(match,endpoint) {
+  const matchId=match.data.providerId;
   const rowId=hashId("pitchapi-cache|"+matchId+"|"+endpoint.key);
   const row=await getRow("raw_api_responses",rowId);
   if (!row) return null;
   const age=Date.now()-Date.parse(row.fetchedAt || 0);
-  const ttl=endpoint.key==="lineups" ? 6*60*60*1000 : 365*24*60*60*1000;
+  const status=normalize(match.data.status);
+  const finished=["finished","played","ft","full time","after extra time","after penalties"].includes(status);
+  let ttl=365*24*60*60*1000;
+  if (endpoint.key==="live-snapshot") ttl=10*60*1000;
+  else if (!finished && (endpoint.key==="lineups" || endpoint.key==="match")) ttl=6*60*60*1000;
+  let priorStatus="";
+  try { priorStatus=JSON.parse(row.params || "{}").status || ""; } catch {}
+  const priorFinished=["finished","played","ft","full time","after extra time","after penalties"].includes(normalize(priorStatus));
+  if (finished && !priorFinished && endpoint.key==="match") return null;
   if (!Number.isFinite(age) || age>ttl) return null;
   try { return {rowId,body:JSON.parse(row.response),cached:true}; } catch { return null; }
 }
-async function savePayload(matchId,endpoint,path,result) {
+async function savePayload(matchId,endpoint,path,result,status) {
   const rowId=hashId("pitchapi-cache|"+matchId+"|"+endpoint.key);
   await saveRow("raw_api_responses",rowId,{
-    provider:PROVIDER,endpoint:path,params:JSON.stringify({matchId,season:SEASON}),
+    provider:PROVIDER,endpoint:path,params:JSON.stringify({matchId,season:SEASON,status}),
     response:JSON.stringify(result),fetchedAt:new Date().toISOString(),
     entityType:"match-endpoint",entityId:matchId,
     contentHash:hashId(JSON.stringify(result))
@@ -351,18 +361,30 @@ async function enrichMatches(all) {
   });
   let enriched=0, skippedByBudget=0;
   for (const entry of matches) {
-    for (const endpoint of endpoints) {
+    const status=normalize(entry.match.data.status);
+    const finished=["finished","played","ft","full time","after extra time","after penalties"].includes(status);
+    const started=["started","live","in progress","first half","second half","half time","halftime"].includes(status);
+    const kickoff=Date.parse(entry.match.data.kickoffAt);
+    const nearKickoff=Number.isFinite(kickoff) && kickoff>Date.now() && kickoff-Date.now()<=48*60*60*1000;
+    const selected=finished
+      ? endpoints.filter(item=>item.key!=="live-snapshot")
+      : started
+        ? endpoints.filter(item=>["match","lineups","live-snapshot"].includes(item.key))
+        : nearKickoff
+          ? endpoints.filter(item=>["match","lineups"].includes(item.key))
+          : endpoints.filter(item=>item.key==="match");
+    for (const endpoint of selected) {
       const path="/matches/"+encodeURIComponent(entry.match.data.providerId)+endpoint.path;
-      const cache=await cachedPayload(entry.match.data.providerId,endpoint);
+      const cache=await cachedPayload(entry.match,endpoint);
       if (cache) { skipped++; continue; }
       try {
         const result=await pitchGet(path);
-        await savePayload(entry.match.data.providerId,endpoint,path,result);
+        await savePayload(entry.match.data.providerId,endpoint,path,result,entry.match.data.status);
         await projectPayload(entry.match,entry.target,endpoint.key,result);
         enriched++;
       } catch (error) {
         if (["ANALYTICS_UNAVAILABLE","HALVES_UNAVAILABLE","RESOURCE_NOT_FOUND"].includes(error.code)) {
-          await savePayload(entry.match.data.providerId,endpoint,path,{error:{code:error.code},data:null});
+          await savePayload(entry.match.data.providerId,endpoint,path,{error:{code:error.code},data:null},entry.match.data.status);
           skipped++;
           continue;
         }
