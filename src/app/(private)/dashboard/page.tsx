@@ -58,7 +58,7 @@ function EmptyPanel({ title, detail }: { title: string; detail: string }) {
 export default function DashboardPage() {
   const [active, setActive] = useState("Overview");
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [query, setQuery] = useState("");
+  const [query] = useState("");
   const [selectedCompetition, setSelectedCompetition] = useState("All approved competitions");
   const [showFilters, setShowFilters] = useState(false);
 
