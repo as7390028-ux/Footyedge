@@ -369,7 +369,17 @@ async function syncFixtures() {
       if (seen.has(row.data.providerId)) throw new Error("Duplicate fixture ID in "+target.key);
       seen.add(row.data.providerId);
     }
-    console.log(target.key+": excluded "+postponed.length+" permanently postponed fixture(s) from production sync.");
+    console.log(target.key+": excluded "+postponed.length+" postponed fixture(s) from production sync.");
+    for (const item of postponed) {
+      console.log("POSTPONED_FIXTURE "+JSON.stringify({
+        competition:target.key,
+        providerMatchId:item.data.providerId,
+        homeTeam:item.home.name || item.home.id,
+        awayTeam:item.away.name || item.away.id,
+        kickoffAt:item.data.kickoffAt,
+        status:item.data.status
+      }));
+    }
     all.push({target,league,rows,postponedCount:postponed.length});
   }
   const total=all.reduce((n,item)=>n+item.rows.length,0);
