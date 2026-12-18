@@ -30,7 +30,8 @@ All other leagues and seasons are out of scope. Historical datasets, if later ap
 
 ## Security
 
-- Entire website is private and invitation-only; public self-registration must remain disabled.
+- Entire website is private and invitation-only; disable account creation/sign-ups in Appwrite Auth settings as well as blocking the app's sign-up handler.
+- Only owner-created/invited Appwrite users with one approved role label can enter the private route group.
 - Every protected page and API must enforce server-side authorization.
 - Appwrite collection/table permissions must deny public access.
 - API keys are server-only and must never be exposed to browser code.
