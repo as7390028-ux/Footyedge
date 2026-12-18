@@ -63,3 +63,35 @@ Treat optional or unavailable metrics as missing/null, never as zero. Preserve l
 
 ## Production data guard
 Only the approved 11 competitions and internal season `2026/27` may enter the production Appwrite database. Resolve provider IDs and season strings from the live catalogue; validate competition and season again immediately before every Appwrite write. Historical data must not be imported into production.
+
+
+# 2026/27 fixture ingestion
+
+## Current safe stage: read-only preflight
+
+Run **Actions → Preview 2026/27 fixture import → Run workflow** on `main`.
+
+The job:
+- Resolves all 11 approved provider league IDs from the live catalogue.
+- Requires the exact provider season `2026/2027` for every approved competition.
+- Requests each approved league's complete fixture list once using `status=all`.
+- Uses two concurrent requests, bounded retries and `Retry-After` handling.
+- Rejects malformed/duplicate match IDs and league-ID mismatches.
+- Prints per-competition fixture counts and a total request count.
+- Performs **zero database writes**.
+
+The provider documents that one league-season fixture-list request returns the full competition list; there is no server-side pagination. Therefore this stage uses one catalogue request plus one fixture-list request per approved competition, rather than making one request per match. See the [PitchAPI leagues reference](https://pitchapi.dev/docs/leagues).
+
+## Database import is intentionally not enabled yet
+
+The repository currently has no verified Appwrite TablesDB database/table setup or server API key configured. Do not turn on writes until:
+1. The TablesDB database and tables in `docs/APPWRITE_SCHEMA.md` have been created.
+2. The exact table IDs and required typed columns are confirmed.
+3. A server-only Appwrite API key is configured in the deployment/Actions environment (never in client variables).
+4. A separate write-enabled importer has been tested against a small, explicitly scoped batch.
+
+The fixture preview does not fetch per-match stats, shots, events or lineups. Those should be added as incremental enrichment jobs after match IDs are deduplicated and the database write path is verified. Optional endpoints must treat documented unavailable responses as missing data, not as match failures or zero values.
+
+## Production scope
+
+Only internal season `2026/27` and the 11 allowlisted competition keys in `src/lib/competitions.ts` are permitted. Never import other competitions or seasons into production.
