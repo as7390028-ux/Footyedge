@@ -171,8 +171,42 @@ async function main() {
     return {target,league,rows};
   });
 
+  // Fail closed: quarantine domestic feeds unless they contain exactly one home and one away fixture per opponent.
+  const domesticExpected = { "super-lig": { teams:18, fixtures:306 }, "saudi-pro-league": { teams:18, fixtures:306 } };
+  const quarantined = [];
+  for (const item of fetched) {
+    const expected = domesticExpected[item.target.key];
+    if (!expected) continue;
+    const clubs = new Set();
+    const groups = new Map();
+    const counts = new Map();
+    for (const row of item.rows) {
+      clubs.add(row.home.id); clubs.add(row.away.id);
+      const pair = row.home.id + " -> " + row.away.id;
+      if (!groups.has(pair)) groups.set(pair, []);
+      groups.get(pair).push({ providerMatchId:row.data.providerId, kickoffAt:row.data.kickoffAt, status:row.data.status });
+      for (const [team,side] of [[row.home,"home"],[row.away,"away"]]) {
+        if (!counts.has(team.id)) counts.set(team.id,{team:team.name || team.id,home:0,away:0});
+        counts.get(team.id)[side]++;
+      }
+    }
+    const repeated = [...groups.entries()].filter(([,rows])=>rows.length>1).map(([pair,rows])=>({pair,records:rows}));
+    const invalidCounts = [...counts.entries()].filter(([,v])=>v.home!==17 || v.away!==17).map(([teamId,v])=>({teamId,...v}));
+    const reasons = [];
+    if (clubs.size!==expected.teams) reasons.push("unexpected club count");
+    if (item.rows.length!==expected.fixtures) reasons.push("unexpected fixture record count");
+    if (groups.size!==expected.fixtures) reasons.push("unexpected unique directional pairing count");
+    if (repeated.length) reasons.push("repeated home-away pairings");
+    if (invalidCounts.length) reasons.push("club home/away balance is not 17/17");
+    if (reasons.length) quarantined.push({competition:item.target.key,status:"BLOCKED",reasons,expected,received:{teams:clubs.size,records:item.rows.length,uniqueDirectionalPairings:groups.size},repeatedDirectionalPairings:repeated,invalidClubCounts:invalidCounts});
+  }
+  if (quarantined.length) {
+    console.error("DOMESTIC_FIXTURE_QUARANTINE " + JSON.stringify(quarantined,null,2));
+    throw new Error("Domestic fixture quarantine active. No fixtures from this import run will be written.");
+  }
+
   const total = fetched.reduce((n,item)=>n+item.rows.length,0);
-  console.log("Validated " + total + " fixtures across 11 approved competitions.");
+  console.log("Validated " + total + " fixtures across 11 approved competitions. Domestic quarantine: clear.");
   if (!WRITE_ENABLED) {
     console.log(JSON.stringify({mode:"dry-run",season:SEASON,competitions:fetched.map(x=>({key:x.target.key,fixtures:x.rows.length})),totalFixtures:total,pitchApiRequests:pitchRequests,writes:0},null,2));
     console.log("Set CONFIRM_PRODUCTION_IMPORT=true in the workflow dispatch input to enable the actual import.");
