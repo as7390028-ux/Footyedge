@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { Client, TablesDB, Query } from "node-appwrite";
 
-const BASE_URL = (process.env.PITCHAPI_BASE_URL || "https://api.pitchapi.dev/v1").replace(/\\/+$/, "");
+const BASE_URL = (process.env.PITCHAPI_BASE_URL || "https://api.pitchapi.dev/v1").replace(/\/+$/, "");
 const PITCH_KEY = process.env.PITCHAPI_API_KEY;
 const APPWRITE_ENDPOINT = process.env.APPWRITE_ENDPOINT;
 const APPWRITE_PROJECT_ID = process.env.APPWRITE_PROJECT_ID;
@@ -30,7 +30,7 @@ const approved = [
 ];
 
 const normalize = value => String(value ?? "").normalize("NFKD")
-  .replace(/[\\u0300-\\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  .replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const hashId = value => createHash("sha256").update(value).digest("hex").slice(0, 32);
 
