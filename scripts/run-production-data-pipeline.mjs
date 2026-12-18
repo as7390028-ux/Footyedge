@@ -1,0 +1,419 @@
+import { createHash } from "node:crypto";
+import { Client, TablesDB } from "node-appwrite";
+
+const BASE = (process.env.PITCHAPI_BASE_URL || "https://api.pitchapi.dev/v1").replace(/\/+$/, "");
+const PITCH_KEY = process.env.PITCHAPI_API_KEY;
+const APPWRITE_ENDPOINT = process.env.APPWRITE_ENDPOINT;
+const APPWRITE_PROJECT_ID = process.env.APPWRITE_PROJECT_ID;
+const APPWRITE_API_KEY = process.env.APPWRITE_API_KEY;
+const DATABASE_ID = process.env.APPWRITE_DATABASE_ID;
+const SEASON = "2026/27";
+const PROVIDER_SEASON = "2026/2027";
+const PROVIDER = "pitchapi";
+const DAILY_LIMIT = 15000;
+const SAFETY_RESERVE = 1500;
+const HARD_DAILY_CAP = DAILY_LIMIT - SAFETY_RESERVE;
+const RUN_CAP = 3000;
+const MAX_RETRIES = 3;
+const TIMEOUT_MS = 25000;
+const WRITE_ENABLED = process.env.CONFIRM_PRODUCTION_IMPORT === "true";
+const startedAt = new Date().toISOString();
+
+const approved = [
+  { key:"premier-league", names:["premier league"], countries:["eng","england"] },
+  { key:"la-liga", names:["laliga","la liga"], countries:["esp","spain"] },
+  { key:"bundesliga", names:["bundesliga"], countries:["ger","deu","germany"] },
+  { key:"serie-a", names:["serie a"], countries:["ita","italy"] },
+  { key:"ligue-1", names:["ligue 1"], countries:["fra","france"] },
+  { key:"uefa-champions-league", names:["champions league","uefa champions league"], countries:null },
+  { key:"uefa-europa-league", names:["europa league","uefa europa league"], countries:null },
+  { key:"uefa-conference-league", names:["conference league","uefa conference league"], countries:null },
+  { key:"super-lig", names:["super lig","süper lig"], countries:["tur","tür","turkiye","türkiye","turkey"] },
+  { key:"eredivisie", names:["eredivisie"], countries:["ned","nld","netherlands"] },
+  { key:"saudi-pro-league", names:["saudi pro league"], countries:["ksa","sau","saudi arabia"] }
+];
+const endpoints = [
+  { key:"match", path:"", priority:1 },
+  { key:"events", path:"/events", priority:2 },
+  { key:"shots", path:"/shots", priority:3 },
+  { key:"lineups", path:"/lineups", priority:4 },
+  { key:"team-stats", path:"/stats", priority:5 },
+  { key:"player-stats", path:"/players", priority:6 },
+  { key:"momentum", path:"/momentum", priority:7 },
+  { key:"advanced-team", path:"/advanced", priority:8 },
+  { key:"advanced-players", path:"/advanced/players", priority:9 },
+  { key:"passing-network", path:"/advanced/network", priority:10 },
+  { key:"heatmaps", path:"/heatmaps", priority:11 }
+];
+
+const client = new Client().setEndpoint(APPWRITE_ENDPOINT || "https://sgp.cloud.appwrite.io/v1")
+  .setProject(APPWRITE_PROJECT_ID || "6b24fef5000f5d237cd9").setKey(APPWRITE_API_KEY || "");
+const db = new TablesDB(client);
+const hashId = value => createHash("sha256").update(String(value)).digest("hex").slice(0,32);
+const sleep = ms => new Promise(resolve => setTimeout(resolve,ms));
+const normalize = value => String(value ?? "").normalize("NFKD")
+  .replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+let runRequests = 0, inserted = 0, updated = 0, skipped = 0, errors = 0;
+let ledgerRowId = "";
+let ledger = null;
+
+function unwrap(body,key) {
+  const list = body?.data?.[key];
+  if (!Array.isArray(list)) throw new Error("Unexpected PitchAPI response: expected data." + key + "[].");
+  return list;
+}
+function findLeague(catalogue,target) {
+  const names = target.names.map(normalize);
+  const found = catalogue.filter(item => names.includes(normalize(item.name)) &&
+    (target.countries === null || target.countries.map(normalize).includes(normalize(item.country_code ?? item.country))));
+  if (found.length !== 1) throw new Error("Competition mapping " + target.key + " is " +
+    (found.length ? "ambiguous" : "missing") + ".");
+  const seasons = Array.isArray(found[0].seasons) ? found[0].seasons.map(s =>
+    typeof s === "string" ? s : s?.name ?? s?.season ?? s?.id).filter(Boolean).map(String) : [];
+  if (!seasons.includes(PROVIDER_SEASON)) throw new Error("Provider season not verified for " + target.key + ".");
+  return found[0];
+}
+function utcDay() { return new Date().toISOString().slice(0,10); }
+async function getRow(tableId,rowId) {
+  try { return await db.getRow({databaseId:DATABASE_ID,tableId,rowId}); }
+  catch (e) { if (e?.code === 404 || e?.type === "row_not_found") return null; throw e; }
+}
+async function saveRow(tableId,rowId,data) {
+  try {
+    await db.createRow({databaseId:DATABASE_ID,tableId,rowId,data,permissions:[]});
+    inserted++;
+  } catch (e) {
+    if (e?.code !== 409 && e?.type !== "row_already_exists") throw e;
+    await db.updateRow({databaseId:DATABASE_ID,tableId,rowId,data});
+    updated++;
+  }
+}
+async function loadLedger() {
+  const day = utcDay();
+  ledgerRowId = hashId("pitchapi-quota-ledger|" + day);
+  const row = await getRow("raw_api_responses",ledgerRowId);
+  ledger = row ? JSON.parse(row.response || "{}") : {
+    day, reserved:0, quotaLimit:DAILY_LIMIT, observedRemaining:null, lastAttemptAt:null
+  };
+  if (ledger.day !== day) throw new Error("Quota ledger date mismatch; refusing API calls.");
+}
+async function persistLedger() {
+  await saveRow("raw_api_responses",ledgerRowId,{
+    provider:PROVIDER,endpoint:"quota-ledger",params:JSON.stringify({utcDay:ledger.day}),
+    response:JSON.stringify(ledger),fetchedAt:new Date().toISOString(),
+    entityType:"quota-ledger",entityId:ledger.day,contentHash:hashId(JSON.stringify(ledger))
+  });
+}
+async function reserveRequest() {
+  if (!WRITE_ENABLED) return;
+  if (runRequests >= RUN_CAP) throw new Error("RUN_BUDGET_REACHED");
+  const observedUsed = Number.isFinite(ledger.observedRemaining)
+    ? Math.max(0, Number(ledger.quotaLimit || DAILY_LIMIT) - ledger.observedRemaining) : 0;
+  const effectiveUsed = Math.max(Number(ledger.reserved || 0),observedUsed);
+  if (effectiveUsed >= HARD_DAILY_CAP) throw new Error("DAILY_SAFETY_CAP_REACHED");
+  ledger.reserved = Number(ledger.reserved || 0) + 1;
+  ledger.lastAttemptAt = new Date().toISOString();
+  runRequests++;
+  await persistLedger();
+}
+async function pitchGet(path) {
+  let lastError;
+  for (let attempt=0; attempt<=MAX_RETRIES; attempt++) {
+    await reserveRequest();
+    try {
+      const response = await fetch(BASE + path,{
+        headers:{"X-API-KEY":PITCH_KEY,Accept:"application/json"},
+        signal:AbortSignal.timeout(TIMEOUT_MS)
+      });
+      const remaining = Number(response.headers.get("x-quota-remaining"));
+      const limit = Number(response.headers.get("x-quota-limit"));
+      if (Number.isFinite(remaining)) ledger.observedRemaining = remaining;
+      if (Number.isFinite(limit) && limit > 0) ledger.quotaLimit = limit;
+      await persistLedger();
+      const raw = await response.text();
+      let body;
+      try { body = raw ? JSON.parse(raw) : null; }
+      catch { throw new Error("PitchAPI returned non-JSON for " + path + "."); }
+      if (response.ok) return body;
+      const code = body?.error?.code || "UNKNOWN_ERROR";
+      const error = new Error("PitchAPI HTTP " + response.status + " " + code + " at " + path);
+      if (code === "DAILY_QUOTA_EXCEEDED") throw new Error("PROVIDER_DAILY_QUOTA_REACHED");
+      if (code === "ANALYTICS_UNAVAILABLE" || code === "HALVES_UNAVAILABLE" || code === "RESOURCE_NOT_FOUND") {
+        error.code = code;
+        throw error;
+      }
+      if (![408,429,500,502,503,504].includes(response.status) || attempt===MAX_RETRIES) throw error;
+      const retry = Number(response.headers.get("retry-after"));
+      await sleep(Number.isFinite(retry) && retry>0 ? Math.min(retry*1000,30000) : Math.min(1000*2**attempt,8000));
+      lastError = error;
+    } catch (error) {
+      lastError = error;
+      if (["PROVIDER_DAILY_QUOTA_REACHED","RUN_BUDGET_REACHED","DAILY_SAFETY_CAP_REACHED"].includes(error.message)) throw error;
+      if (error.code === "ANALYTICS_UNAVAILABLE" || error.code === "HALVES_UNAVAILABLE" || error.code === "RESOURCE_NOT_FOUND") throw error;
+      if (attempt===MAX_RETRIES || !/(fetch failed|timeout|network|socket)/i.test(String(error))) throw error;
+      await sleep(Math.min(1000*2**attempt,8000));
+    }
+  }
+  throw lastError || new Error("PitchAPI request failed.");
+}
+function matchTeams(match,side) {
+  const team = match?.[side+"_team"] ?? match?.[side+"Team"];
+  const id = team?.id ?? match?.[side+"_team_id"];
+  if (typeof id !== "string" || !/^t_[A-Za-z0-9]{6}$/.test(id)) throw new Error("Invalid " + side + " team ID.");
+  return {id,name:team?.name,shortName:team?.short_name,country:team?.country,logoUrl:team?.image ?? team?.logo};
+}
+function normalizeMatch(match,target,league) {
+  if (!match || typeof match.id !== "string" || !/^m_[A-Za-z0-9]{6}$/.test(match.id)) throw new Error("Invalid match ID.");
+  if (match.league?.id && match.league.id !== league.id) throw new Error("Provider league mismatch for " + match.id);
+  const home = matchTeams(match,"home"), away = matchTeams(match,"away");
+  const kickoff = match.time_utc ?? match.kickoff_at;
+  if (typeof kickoff !== "string" || Number.isNaN(Date.parse(kickoff))) throw new Error("Missing kickoff for " + match.id);
+  const date = new Date(kickoff);
+  if (date < new Date("2026-07-01T00:00:00Z") || date >= new Date("2027-07-01T00:00:00Z")) {
+    throw new Error("Fixture outside approved 2026/27 date window: " + match.id);
+  }
+  if (typeof match.status !== "string") throw new Error("Missing match status for " + match.id);
+  const data = {
+    providerId:match.id,provider:PROVIDER,competitionKey:target.key,season:SEASON,
+    homeTeamId:home.id,awayTeamId:away.id,kickoffAt:date.toISOString(),status:match.status,
+    fetchedAt:new Date().toISOString()
+  };
+  if (Number.isInteger(match.score_home)) data.homeScore=match.score_home;
+  if (Number.isInteger(match.score_away)) data.awayScore=match.score_away;
+  const venue=match.stadium?.name ?? match.venue?.name ?? match.stadium ?? match.venue;
+  if (typeof venue==="string") data.venue=venue.slice(0,255);
+  if (typeof match.referee==="string") data.referee=match.referee.slice(0,255);
+  if (Number.isInteger(match.attendance)) data.attendance=match.attendance;
+  return {data,home,away};
+}
+async function cachedPayload(matchId,endpoint) {
+  const rowId=hashId("pitchapi-cache|"+matchId+"|"+endpoint.key);
+  const row=await getRow("raw_api_responses",rowId);
+  if (!row) return null;
+  const age=Date.now()-Date.parse(row.fetchedAt || 0);
+  const ttl=endpoint.key==="lineups" ? 6*60*60*1000 : 365*24*60*60*1000;
+  if (!Number.isFinite(age) || age>ttl) return null;
+  try { return {rowId,body:JSON.parse(row.response),cached:true}; } catch { return null; }
+}
+async function savePayload(matchId,endpoint,path,result) {
+  const rowId=hashId("pitchapi-cache|"+matchId+"|"+endpoint.key);
+  await saveRow("raw_api_responses",rowId,{
+    provider:PROVIDER,endpoint:path,params:JSON.stringify({matchId,season:SEASON}),
+    response:JSON.stringify(result),fetchedAt:new Date().toISOString(),
+    entityType:"match-endpoint",entityId:matchId,
+    contentHash:hashId(JSON.stringify(result))
+  });
+}
+function arrayAt(data,names) {
+  for (const name of names) if (Array.isArray(data?.[name])) return data[name];
+  return Array.isArray(data) ? data : [];
+}
+function num(v) { return typeof v==="number" && Number.isFinite(v) ? v : undefined; }
+function str(v) { return typeof v==="string" && v.length ? v : undefined; }
+async function projectPayload(match,target,endpointKey,result) {
+  const data=result?.data ?? result;
+  if (endpointKey==="events") {
+    for (const item of arrayAt(data,["events"])) {
+      const eventId=str(item.id) || hashId(JSON.stringify(item));
+      await saveRow("match_events",hashId(match.data.providerId+"|"+eventId),{
+        competitionKey:target.key,season:SEASON,matchId:match.data.providerId,providerEventId:eventId,
+        type:str(item.type) || "unknown",...(Number.isInteger(item.minute)?{minute:item.minute}:{}),
+        ...(Number.isInteger(item.minute_added)?{extraMinute:item.minute_added}:{}),
+        ...(str(item.team_id)?{teamId:item.team_id}:{}),
+        ...(str(item.player?.id)?{playerId:item.player.id}:{}),
+        ...(str(item.sub_in_player?.id)?{relatedPlayerId:item.sub_in_player.id}:{}),
+        ...(num(item.x)!==undefined?{x:item.x}:{}),...(num(item.y)!==undefined?{y:item.y}:{}),
+        payload:JSON.stringify(item)
+      });
+    }
+  }
+  if (endpointKey==="shots") {
+    for (const item of arrayAt(data,["shots"])) {
+      const shotId=str(item.id) || hashId(JSON.stringify(item));
+      await saveRow("shots",hashId(match.data.providerId+"|"+shotId),{
+        competitionKey:target.key,season:SEASON,matchId:match.data.providerId,providerShotId:shotId,
+        ...(str(item.team_id)?{teamId:item.team_id}:{}),...(str(item.player?.id)?{playerId:item.player.id}:{}),
+        ...(num(item.x)!==undefined?{x:item.x}:{}),...(num(item.y)!==undefined?{y:item.y}:{}),
+        ...(num(item.expected_goals)!==undefined?{xg:item.expected_goals}:{}),
+        ...(num(item.expected_goals_on_target)!==undefined?{xgot:item.expected_goals_on_target}:{}),
+        ...(str(item.event_type)?{outcome:item.event_type.slice(0,50)}:{}),
+        ...(str(item.shot_type)?{bodyPart:item.shot_type.slice(0,50)}:{}),
+        ...(Number.isInteger(item.minute)?{minute:item.minute}:{}),payload:JSON.stringify(item)
+      });
+    }
+  }
+  if (endpointKey==="team-stats") {
+    const sides=[["home",data?.home],["away",data?.away]];
+    for (const [side,metrics] of sides) {
+      if (!metrics || typeof metrics!=="object") continue;
+      const teamId=side==="home"?match.home.id:match.away.id;
+      await saveRow("team_match_stats",hashId(match.data.providerId+"|"+teamId+"|full"),{
+        competitionKey:target.key,season:SEASON,matchId:match.data.providerId,teamId,
+        period:"full",metrics:JSON.stringify(metrics),metricSource:PROVIDER,sourceUpdatedAt:new Date().toISOString()
+      });
+    }
+  }
+  if (endpointKey==="player-stats") {
+    for (const item of arrayAt(data,["players","player_stats"])) {
+      const playerId=str(item.player?.id) || str(item.player_id) || str(item.id);
+      if (!playerId) continue;
+      await saveRow("player_match_stats",hashId(match.data.providerId+"|"+playerId),{
+        competitionKey:target.key,season:SEASON,matchId:match.data.providerId,playerId,
+        ...(str(item.team_id)?{teamId:item.team_id}:{}),
+        ...(Number.isInteger(item.minutes)?{minutes:item.minutes}:{}),
+        metrics:JSON.stringify(item),metricSource:PROVIDER,sourceUpdatedAt:new Date().toISOString()
+      });
+    }
+  }
+  if (endpointKey==="lineups") {
+    for (const side of ["home","away"]) {
+      const sheet=data?.[side];
+      if (!sheet || typeof sheet!=="object") continue;
+      const teamId=side==="home"?match.home.id:match.away.id;
+      const groups=[["starters",true],["substitutes",false],["bench",false]];
+      for (const [group,isStarting] of groups) {
+        for (const item of (Array.isArray(sheet[group])?sheet[group]:[])) {
+          const playerId=str(item.player?.id) || str(item.id);
+          if (!playerId) continue;
+          await saveRow("match_lineups",hashId(match.data.providerId+"|"+teamId+"|"+playerId),{
+            competitionKey:target.key,season:SEASON,matchId:match.data.providerId,teamId,playerId,
+            isStarting, ...(Number.isInteger(item.shirt_number)?{shirtNumber:item.shirt_number}:{}),
+            ...(str(item.position)?{position:item.position.slice(0,50)}:{}),
+            ...(str(sheet.formation)?{formation:sheet.formation.slice(0,30)}:{}),
+            lineupStatus:sheet.confirmed===true?"confirmed":"predicted",
+            ...(num(item.pitch_x)!==undefined?{x:item.pitch_x}:{}),
+            ...(num(item.pitch_y)!==undefined?{y:item.pitch_y}:{})
+          });
+        }
+      }
+    }
+  }
+}
+async function syncFixtures() {
+  const catalogue=unwrap(await pitchGet("/leagues"),"leagues");
+  const mappings=approved.map(target=>({target,league:findLeague(catalogue,target)}));
+  const all=[];
+  for (const {target,league} of mappings) {
+    const body=await pitchGet("/leagues/"+encodeURIComponent(league.id)+
+      "/matches?season="+encodeURIComponent(PROVIDER_SEASON)+"&status=all");
+    const matches=unwrap(body,"matches");
+    const seen=new Set();
+    const rows=matches.map(item=>{
+      const row=normalizeMatch(item,target,league);
+      if (seen.has(row.data.providerId)) throw new Error("Duplicate fixture ID in "+target.key);
+      seen.add(row.data.providerId);
+      return row;
+    });
+    all.push({target,league,rows});
+  }
+  const total=all.reduce((n,item)=>n+item.rows.length,0);
+  console.log("Validated "+total+" fixtures across "+all.length+" approved competitions.");
+  console.log("Competition counts: "+all.map(x=>x.target.key+"="+x.rows.length).join(", "));
+  if (!WRITE_ENABLED) return {all,total};
+  await saveRow("seasons","season-2026-27",{seasonKey:SEASON,active:true});
+  const teamsSeen=new Set(), membershipsSeen=new Set();
+  for (const item of all) {
+    await saveRow("competitions",item.target.key,{
+      competitionKey:item.target.key,providerId:item.league.id,name:item.league.name,
+      ...(str(item.league.country)?{country:item.league.country}:{}),active:true
+    });
+    for (const match of item.rows) {
+      for (const team of [match.home,match.away]) {
+        if (!teamsSeen.has(team.id)) {
+          await saveRow("teams",team.id,{
+            providerId:team.id,provider:PROVIDER,
+            ...(str(team.name)?{name:team.name}:{}),...(str(team.shortName)?{shortName:team.shortName}:{}),
+            ...(str(team.country)?{country:team.country}:{}),...(str(team.logoUrl)?{logoUrl:team.logoUrl}:{})
+          });
+          teamsSeen.add(team.id);
+        }
+        const membership=item.target.key+"|"+team.id;
+        if (!membershipsSeen.has(membership)) {
+          await saveRow("competition_teams",hashId(membership+"|"+SEASON),{
+            competitionKey:item.target.key,season:SEASON,teamId:team.id,providerTeamId:team.id
+          });
+          membershipsSeen.add(membership);
+        }
+      }
+      await saveRow("matches",match.data.providerId,match.data);
+    }
+  }
+  return {all,total};
+}
+async function enrichMatches(all) {
+  if (!WRITE_ENABLED) return;
+  const matches=all.flatMap(item=>item.rows.map(row=>({target:item.target,match:row})));
+  matches.sort((a,b)=>{
+    const ap=normalize(a.match.data.status).includes("finish")?0:1;
+    const bp=normalize(b.match.data.status).includes("finish")?0:1;
+    if (ap!==bp) return ap-bp;
+    return Date.parse(b.match.data.kickoffAt)-Date.parse(a.match.data.kickoffAt);
+  });
+  let enriched=0, skippedByBudget=0;
+  for (const entry of matches) {
+    for (const endpoint of endpoints) {
+      const path="/matches/"+encodeURIComponent(entry.match.data.providerId)+endpoint.path;
+      const cache=await cachedPayload(entry.match.data.providerId,endpoint);
+      if (cache) { skipped++; continue; }
+      try {
+        const result=await pitchGet(path);
+        await savePayload(entry.match.data.providerId,endpoint,path,result);
+        await projectPayload(entry.match,entry.target,endpoint.key,result);
+        enriched++;
+      } catch (error) {
+        if (["ANALYTICS_UNAVAILABLE","HALVES_UNAVAILABLE","RESOURCE_NOT_FOUND"].includes(error.code)) {
+          await savePayload(entry.match.data.providerId,endpoint,path,{error:{code:error.code},data:null});
+          skipped++;
+          continue;
+        }
+        if (["RUN_BUDGET_REACHED","DAILY_SAFETY_CAP_REACHED","PROVIDER_DAILY_QUOTA_REACHED"].includes(error.message)) {
+          skippedByBudget++;
+          console.log("Enrichment paused safely: "+error.message);
+          return {enriched,skippedByBudget};
+        }
+        errors++;
+        console.error("Endpoint failed for "+entry.match.data.providerId+" ("+endpoint.key+"): "+error.message);
+      }
+    }
+  }
+  return {enriched,skippedByBudget};
+}
+async function main() {
+  if (!PITCH_KEY) throw new Error("Missing PITCHAPI_API_KEY.");
+  if (!APPWRITE_API_KEY || !DATABASE_ID) throw new Error("Missing Appwrite server configuration.");
+  for (const table of ["competitions","seasons","teams","competition_teams","matches","match_events","match_lineups",
+    "team_match_stats","player_match_stats","shots","raw_api_responses","import_runs"]) {
+    await db.getTable({databaseId:DATABASE_ID,tableId:table});
+  }
+  await loadLedger();
+  console.log("Football Lab integrated data pipeline | "+SEASON);
+  console.log("Mode: "+(WRITE_ENABLED?"PRODUCTION WRITE":"READ-ONLY DRY RUN"));
+  console.log("Quota policy: 15,000/day provider limit; hard stop at "+HARD_DAILY_CAP+"; reserve "+SAFETY_RESERVE+".");
+  console.log("UTC daily requests already reserved: "+ledger.reserved+
+    (ledger.observedRemaining===null?"":"; provider remaining: "+ledger.observedRemaining));
+  const fixtureResult=await syncFixtures();
+  const enrichment=await enrichMatches(fixtureResult.all);
+  if (WRITE_ENABLED) {
+    const finishedAt=new Date().toISOString();
+    await saveRow("import_runs",hashId("integrated-pipeline|"+startedAt),{
+      jobName:"pitchapi-integrated-2026-27",status:errors?"partial":"success",
+      requestsUsed:runRequests,inserted,updated,skipped,errors,startedAt,finishedAt,
+      details:JSON.stringify({
+        season:SEASON,competitions:approved.map(x=>x.key),fixtures:fixtureResult.total,
+        enrichedEndpoints:enrichment?.enriched||0,pausedForBudget:enrichment?.skippedByBudget||0,
+        quotaDay:ledger.day,quotaReserved:ledger.reserved,quotaRemainingObserved:ledger.observedRemaining,
+        hardDailyCap:HARD_DAILY_CAP,safetyReserve:SAFETY_RESERVE
+      })
+    });
+  }
+  console.log(JSON.stringify({
+    status:"success",mode:WRITE_ENABLED?"write":"dry-run",season:SEASON,
+    fixtures:fixtureResult.total,requestsUsed:runRequests,quotaDay:ledger.day,
+    quotaReserved:ledger.reserved,providerRemaining:ledger.observedRemaining,
+    hardDailyCap:HARD_DAILY_CAP,enrichment,inserted,updated,skipped,errors
+  },null,2));
+}
+main().catch(error=>{
+  console.error("PIPELINE STOPPED: "+(error instanceof Error?error.message:"Unknown failure"));
+  process.exit(1);
+});
