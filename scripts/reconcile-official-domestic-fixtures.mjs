@@ -73,8 +73,15 @@ function parseTffHtml(html) {
     .replace(/&amp;/gi, "&").replace(/&#39;|&apos;/gi, "'")
     .replace(/&quot;/gi, '"').replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
     .replace(/\r/g, "");
-  const start = text.indexOf("Trendyol Süper Lig 2026-2027 Sezonu Fikstür Listesi");
-  if (start < 0) throw new Error("TFF official fixture list heading not found.");
+  const heading = text.search(/Trendyol\\s+S[üu]per\\s+Lig\\s+2026[\\s\\-/–]*2027\\s+Sezonu\\s+Fikst[üu]r\\s+Listesi/i);
+  const firstRound = text.search(/\\b1\\s*\\.\\s*Hafta\\b/i);
+  const start = heading >= 0 ? heading : firstRound;
+  if (start < 0) {
+    const snippets = (text.match(/.{0,70}(?:fikst|hafta|2026).{0,90}/gi) || []).slice(0, 8);
+    throw new Error("TFF fixture list not found in fetched HTML. Page title: " +
+      (text.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i)?.[1] || "unknown") +
+      "; diagnostic snippets: " + JSON.stringify(snippets));
+  }
   const section = text.slice(start);
   const lines = section.split("\n").map(s => s.trim()).filter(Boolean);
   const fixtures = [];
