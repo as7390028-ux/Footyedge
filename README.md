@@ -20,27 +20,30 @@ Private, invitation-only football analytics platform.
 
 All other leagues and seasons are out of scope. Historical datasets, if later approved for internal model research, must be isolated from production and never shown as 2026/27 data.
 
+## Backend
+
+- Appwrite Authentication for invitation-only accounts and SSR sessions.
+- Appwrite TablesDB / Databases for football records.
+- Appwrite Storage for generated match reports and approved assets.
+- Appwrite Functions may be used for scheduled/background ingestion if needed.
+- PitchAPI adapter for football data (provider IDs and endpoint contracts must be verified against the user's plan).
+
 ## Security
 
-- Entire website is private and invitation-only.
-- No public self-registration.
+- Entire website is private and invitation-only; public self-registration must remain disabled.
 - Every protected page and API must enforce server-side authorization.
-- Database row-level security is required before connecting production data.
-- Secrets must remain server-side and out of Git.
-- The current middleware is intentionally fail-closed: it redirects protected routes to the private login page until a verified authentication adapter is implemented. Do not weaken this gate with a client-controlled cookie.
+- Appwrite collection/table permissions must deny public access.
+- API keys are server-only and must never be exposed to browser code.
+- The current access gate is intentionally fail-closed until Appwrite SSR authentication and invitation checks are implemented and tested.
 
-## Stack
+## Setup
 
-- Next.js App Router and TypeScript
-- Tailwind CSS
-- PostgreSQL
-- PitchAPI adapter (provider IDs and endpoint contracts must be verified against the user's actual API plan)
-
-## Local development
-
-1. Copy `.env.example` to `.env.local`.
-2. Configure a PostgreSQL database and approved authentication provider.
-3. Install dependencies with `npm install`.
-4. Run `npm run dev`.
+1. Add a Web platform in Appwrite for `localhost` and later the production hostname.
+2. Copy `.env.example` to `.env.local`.
+3. Set the Appwrite endpoint and project ID.
+4. Create the Appwrite database/tables described in `docs/APPWRITE_SCHEMA.md`.
+5. Add a server-only API key with only the required scopes; never commit it.
+6. Install dependencies with `npm install`.
+7. Run `npm run dev`.
 
 Do not commit API keys, database credentials, or authentication secrets.
