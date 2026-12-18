@@ -1,6 +1,6 @@
 import { Client, Query, TablesDB } from "node-appwrite";
 
-const envValue = name => String(process.env[name] ?? "").trim().replace(/^\\\\+/, "");
+const envValue = name => String(process.env[name] ?? "").trim().replace(/^\\+/, "");
 const endpoint = envValue("APPWRITE_ENDPOINT");
 const projectId = envValue("APPWRITE_PROJECT_ID");
 const apiKey = envValue("APPWRITE_API_KEY");
@@ -27,7 +27,7 @@ while (true) {
   totalRowsRead += rows.length;
   for (const row of rows) {
     const status = String(row.status ?? "").normalize("NFKD")
-      .replace(/[\\u0300-\\u036f]/g, "").toLowerCase();
+      .replace(/[\u0300-\u036f]/g, "").toLowerCase();
     if (status.includes("postponed")) {
       matches.push({
         rowId: row.$id,
