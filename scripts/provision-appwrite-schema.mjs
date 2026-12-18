@@ -39,7 +39,9 @@ const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 async function waitForAvailable(read, label) {
   for (let attempt = 0; attempt < 40; attempt++) {
     const resource = await read();
-    if (resource.status === "available") return resource;
+    // Some TablesDB SDK responses omit status on successful GETs.
+    // A returned resource with an ID is already readable and can be used safely.
+    if (resource.status === "available" || (!resource.status && resource.$id)) return resource;
     if (resource.status === "failed") throw new Error(label + " entered failed status.");
     await sleep(1500);
   }
