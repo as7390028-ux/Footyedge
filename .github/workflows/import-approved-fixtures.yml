@@ -33,11 +33,11 @@ jobs:
         run: node --check scripts/run-production-data-pipeline.mjs
       - name: Run integrated quota-aware pipeline
         env:
-          PITCHAPI_API_KEY: \${{ secrets.PITCHAPI_API_KEY }}
+          PITCHAPI_API_KEY: ${{ secrets.PITCHAPI_API_KEY }}
           PITCHAPI_BASE_URL: https://api.pitchapi.dev/v1
-          APPWRITE_ENDPOINT: \${{ vars.APPWRITE_ENDPOINT }}
-          APPWRITE_PROJECT_ID: \${{ vars.APPWRITE_PROJECT_ID }}
-          APPWRITE_DATABASE_ID: \${{ vars.APPWRITE_DATABASE_ID }}
-          APPWRITE_API_KEY: \${{ secrets.APPWRITE_API_KEY }}
-          CONFIRM_PRODUCTION_IMPORT: \${{ inputs.confirm_production_import }}
+          APPWRITE_ENDPOINT: ${{ vars.APPWRITE_ENDPOINT }}
+          APPWRITE_PROJECT_ID: ${{ vars.APPWRITE_PROJECT_ID }}
+          APPWRITE_DATABASE_ID: ${{ vars.APPWRITE_DATABASE_ID }}
+          APPWRITE_API_KEY: ${{ secrets.APPWRITE_API_KEY }}
+          CONFIRM_PRODUCTION_IMPORT: ${{ inputs.confirm_production_import }}
         run: node scripts/run-production-data-pipeline.mjs
