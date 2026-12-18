@@ -10,7 +10,6 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@appwrite.io/react": "^0.1.1",
     "@tanstack/react-query": "^5.90.2",
     "appwrite": "^30.1.0",
     "node-appwrite": "^33.0.0",
