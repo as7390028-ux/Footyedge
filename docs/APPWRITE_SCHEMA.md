@@ -1,6 +1,6 @@
 # Appwrite data model
 
-Football Lab uses Appwrite TablesDB (or Appwrite Databases if the existing project is still using the legacy collection/document API). Confirm which data product is already enabled before creating anything. The logical schema below is provider-neutral.
+Football Lab uses **Appwrite TablesDB exclusively**. Store structured football records as tables, typed columns, indexes and rows. Do not use the legacy Collections/Documents API.
 
 ## Global production constraints
 
