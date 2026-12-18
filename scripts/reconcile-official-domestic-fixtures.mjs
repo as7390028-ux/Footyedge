@@ -79,7 +79,7 @@ function parseTffHtml(html) {
   if (start < 0) {
     const snippets = (text.match(/.{0,70}(?:fikst|hafta|2026).{0,90}/gi) || []).slice(0, 8);
     throw new Error("TFF fixture list not found in fetched HTML. Page title: " +
-      (text.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || "unknown") +
+      "unknown" +
       "; diagnostic snippets: " + JSON.stringify(snippets));
   }
   const section = text.slice(start);
