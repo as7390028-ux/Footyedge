@@ -17,7 +17,7 @@ jobs:
       - name: Report dependency security advisories
         run: |
           npm audit --json > /tmp/npm-audit.json || true
-          node -e 'const a=require("/tmp/npm-audit.json"); for (const [name,v] of Object.entries(a.vulnerabilities || {})) console.log(JSON.stringify({name,severity:v.severity,via:v.via.map(x=>typeof x==="string"?x:x.title),range:v.range,fixAvailable:v.fixAvailable})); console.log("Audit totals:", JSON.stringify(a.metadata?.vulnerabilities || {}));'
+          node -e 'const a=require("/tmp/npm-audit.json"); for (const [name,v] of Object.entries(a.vulnerabilities || {})) console.log(JSON.stringify({name,severity:v.severity,via:v.via.map(x=>typeof x==="string"?x:x.title),range:v.range,fixAvailable:v.fixAvailable})); const totals=a.metadata?.vulnerabilities || {}; console.log("Audit totals:", JSON.stringify(totals)); if ((totals.total || 0) > 0) process.exit(1);'
       - name: Check all operational scripts
         run: |
           for file in scripts/*.mjs; do
