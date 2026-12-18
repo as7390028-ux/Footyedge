@@ -1,0 +1,61 @@
+## Football Lab integrated production data pipeline
+
+The single entry point is **Football Lab integrated PitchAPI pipeline** at `.github/workflows/football-lab-data-pipeline.yml`. It runs on `main` and covers fixture sync plus match-level enrichment for the approved 2026/27 scope.
+
+## Scope guard
+
+Only these 11 competitions are accepted: Premier League, La Liga, Bundesliga, Serie A, Ligue 1, UEFA Champions League, UEFA Europa League, UEFA Conference League, Türkiye Süper Lig, Eredivisie and Saudi Pro League.
+
+The internal season is `2026/27`; the provider season string is verified as `2026/2027`. Every fixture must have a valid provider match ID, matching provider league ID, valid home/away team IDs, a status and a kickoff inside the 2026-07-01 through 2027-06-30 UTC season window. A validation failure stops the import before fixture writes.
+
+## Request-budget protection
+
+PitchAPI Free has a 15,000-request daily allowance, resetting at 00:00 UTC. The pipeline applies a lower hard stop of **13,500 reserved requests per UTC day**, leaving a **1,500-request safety reserve**.
+
+- Every API attempt is reserved in Appwrite before the network call.
+- Retries, failed network attempts and provider errors are counted.
+- The daily ledger is stored in `raw_api_responses` using `entityType=quota-ledger`.
+- The provider's `X-Quota-Remaining` and `X-Quota-Limit` headers are reconciled with the local ledger.
+- A GitHub Actions concurrency group prevents overlapping runs of this pipeline.
+- Each run is capped at 3,000 requests, so the job pauses and can resume in a later run.
+- A provider `DAILY_QUOTA_EXCEEDED` response stops the run immediately.
+- The quota ledger is written even during dry runs because dry-run API calls still consume provider quota.
+
+The provider allowance resets at 00:00 UTC, not on a rolling 24-hour window. The local ledger follows that UTC day boundary. If the same API key is used by another application, the provider remaining header is used as an additional safety signal.
+
+## Data collection and incremental behaviour
+
+The pipeline first validates and syncs the 11 competition fixture lists. It then prioritises completed matches, newest first, and requests the available match resources:
+
+- Match summary and metadata
+- Events
+- Shot-level data, xG, xGOT and pitch coordinates
+- Lineups and confirmation status
+- Team match statistics
+- Player match statistics
+- Momentum
+- Advanced team analytics
+- Advanced player analytics
+- Passing networks
+- Heatmaps
+- Live snapshots for matches marked in progress
+
+Upcoming matches receive only the match summary; lineups are requested inside the 48-hour pre-kickoff window. In-progress matches receive match, lineup and live-snapshot refreshes. Completed matches receive the full enrichment set. Raw provider responses are retained in `raw_api_responses`; confirmed structured projections are also written to the existing events, shots, lineup, team-stat and player-stat tables.
+
+Responses are cached by match and endpoint. Completed-match endpoint responses are treated as stable; upcoming match summaries and lineups refresh on a six-hour cache window, while live snapshots use a ten-minute cache. `ANALYTICS_UNAVAILABLE`, `HALVES_UNAVAILABLE` and endpoint-level `RESOURCE_NOT_FOUND` responses are recorded as availability outcomes rather than repeatedly retried.
+
+No missing metric is replaced with zero. Raw provider values and their original response payloads are preserved for audit and later metric-specific parsing.
+
+## Running it
+
+1. Open GitHub Actions.
+2. Select **Football Lab integrated PitchAPI pipeline**.
+3. Run on `main` with `confirm_production_import=false` first.
+4. Review the validation output and request ledger.
+5. Only after the dry run is reviewed, run again with `confirm_production_import=true` to write production rows.
+
+The dry run writes only quota-accounting state; it does not write football competition, fixture or analytics rows. Production data import has not been started by this workflow unless the confirmation input is true.
+
+## Important
+
+The older fixture-only workflow is not the full ingestion path. Use the integrated pipeline for any future import. Do not launch multiple PitchAPI import workflows in parallel, because the shared daily quota ledger and concurrency protection apply to the integrated pipeline.
