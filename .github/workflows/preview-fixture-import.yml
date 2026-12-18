@@ -1,0 +1,22 @@
+name: Preview 2026/27 fixture import
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fixture-preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Fetch approved 2026/27 fixture lists (read only)
+        env:
+          PITCHAPI_API_KEY: ${{ secrets.PITCHAPI_API_KEY }}
+          PITCHAPI_BASE_URL: https://api.pitchapi.dev/v1
+        run: node scripts/preview-fixture-import.mjs
