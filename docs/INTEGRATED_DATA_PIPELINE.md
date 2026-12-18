@@ -54,6 +54,8 @@ The pipeline now verifies the domestic competition format before any fixture wri
 - Türkiye Süper Lig: 18 clubs and 306 fixtures for a double round-robin. The TFF's official 2026/27 regulations specify 18 clubs and a two-leg league format: https://www.tff.org/Resources/TFF/Documents/STATULER/2026-2027/2026-2027-sezonu-super-lig-musabakalari-statusu.pdf
 - Saudi Pro League: 18 clubs and 306 fixtures. The SPL's official 2026/27 fixture announcement confirms a 306-match, 34-round season: https://www.spl.com.sa/en/news/spl-announces-2026-27-rsl-fixture-schedule
 
+Before any domestic fixture writes, the importer also checks each club's home/away balance. For both 18-club double round-robin leagues, every club must have exactly 17 home and 17 away fixtures; failures list the affected clubs and counts.
+
 The 18 December 2026 PitchAPI read-only diagnostic returned 468 Türkiye records and 504 Saudi records, each with 18 teams and unique provider match IDs. A corrected directional-pair audit found:
 
 - Türkiye: 306 distinct home-to-away pairings and 162 extra records spread across repeated directional pairings.
