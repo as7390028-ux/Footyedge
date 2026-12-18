@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { Client, TablesDB, Query } from "node-appwrite";
+import { Client, TablesDB } from "node-appwrite";
 
 const BASE_URL = (process.env.PITCHAPI_BASE_URL || "https://api.pitchapi.dev/v1").replace(/\/+$/, "");
 const PITCH_KEY = process.env.PITCHAPI_API_KEY;
@@ -10,7 +10,7 @@ const DATABASE_ID = process.env.APPWRITE_DATABASE_ID;
 const SEASON = "2026/27";
 const PROVIDER_SEASON = "2026/2027";
 const PROVIDER = "pitchapi";
-const CONCURRENCY = 3;
+const CONCURRENCY = 2;
 const MAX_RETRIES = 3;
 const TIMEOUT_MS = 25000;
 const WRITE_ENABLED = process.env.CONFIRM_PRODUCTION_IMPORT === "true";
@@ -157,7 +157,7 @@ async function main() {
   const mappings = approved.map(target => ({target,league:findLeague(catalog,target)}));
   console.log("Verified approved mappings: " + mappings.length + "/11.");
 
-  const fetched = await mapLimit(mappings,2,async ({target,league}) => {
+  const fetched = await mapLimit(mappings,CONCURRENCY,async ({target,league}) => {
     const body = await pitchGet("/leagues/" + encodeURIComponent(league.id) +
       "/matches?season=" + encodeURIComponent(PROVIDER_SEASON) + "&status=all");
     const matches = unwrap(body,"matches");
