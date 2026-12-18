@@ -16,7 +16,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
 
   if (endpoint && projectId) {
     const helpers = createNextServerHelpers({ endpoint, projectId });
-    session = await helpers.readSessionCookie();
+    session = (await helpers.readSessionCookie()) ?? null;
   }
 
   return <html lang="en"><body><Providers session={session}>{children}</Providers></body></html>;
