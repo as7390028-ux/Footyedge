@@ -1,0 +1,157 @@
+import { Client, ID, Query, TablesDB } from "node-appwrite";
+import { createNextServerHelpers } from "@appwrite.io/react/server/next";
+import { ALLOWED_COMPETITIONS, ACTIVE_SEASON, isAllowedCompetition } from "@/lib/competitions";
+
+export const ROLE_LABELS = {
+  owner: "football-lab-owner",
+  admin: "football-lab-admin",
+  analyst: "football-lab-analyst",
+  scout: "football-lab-scout",
+  viewer: "football-lab-viewer"
+} as const;
+
+export type FootballLabRole = keyof typeof ROLE_LABELS;
+
+const TABLE_ENV: Record<string, string> = {
+  competitions: "APPWRITE_TABLE_COMPETITIONS",
+  seasons: "APPWRITE_TABLE_SEASONS",
+  teams: "APPWRITE_TABLE_TEAMS",
+  players: "APPWRITE_TABLE_PLAYERS",
+  competition_teams: "APPWRITE_TABLE_COMPETITION_TEAMS",
+  matches: "APPWRITE_TABLE_MATCHES",
+  match_events: "APPWRITE_TABLE_MATCH_EVENTS",
+  match_lineups: "APPWRITE_TABLE_LINEUPS",
+  team_match_stats: "APPWRITE_TABLE_TEAM_STATS",
+  player_match_stats: "APPWRITE_TABLE_PLAYER_STATS",
+  shots: "APPWRITE_TABLE_SHOTS",
+  standings: "APPWRITE_TABLE_STANDINGS",
+  raw_api_responses: "APPWRITE_TABLE_RAW_RESPONSES",
+  import_runs: "APPWRITE_TABLE_IMPORT_RUNS",
+  data_quality_issues: "APPWRITE_TABLE_DATA_QUALITY",
+  prediction_runs: "APPWRITE_TABLE_PREDICTIONS"
+};
+
+const SCOPE_REQUIRED_TABLES = new Set([
+  "competition_teams", "matches", "match_events", "match_lineups",
+  "team_match_stats", "player_match_stats", "shots", "standings", "prediction_runs"
+]);
+
+const ADMIN_ONLY_TABLES = new Set(["raw_api_responses", "import_runs", "data_quality_issues"]);
+const RESERVED_FIELDS = new Set(["$id", "$createdAt", "$updatedAt", "$permissions", "$databaseId", "$tableId"]);
+
+export type AuthenticatedMember = {
+  id: string;
+  role: FootballLabRole;
+};
+
+export function getTablesDB() {
+  const endpoint = process.env.NEXT_PUBLIC_APPWRITE_ENDPOINT;
+  const projectId = process.env.NEXT_PUBLIC_APPWRITE_PROJECT_ID;
+  const apiKey = process.env.APPWRITE_API_KEY;
+  const databaseId = process.env.APPWRITE_DATABASE_ID;
+
+  if (!endpoint || !projectId || !apiKey || !databaseId) {
+    throw new Error("Appwrite server configuration is incomplete.");
+  }
+
+  const client = new Client().setEndpoint(endpoint).setProject(projectId).setKey(apiKey);
+  return { tablesDB: new TablesDB(client), databaseId };
+}
+
+export async function getAuthenticatedMember(): Promise<AuthenticatedMember | null> {
+  const endpoint = process.env.NEXT_PUBLIC_APPWRITE_ENDPOINT;
+  const projectId = process.env.NEXT_PUBLIC_APPWRITE_PROJECT_ID;
+  if (!endpoint || !projectId || !process.env.APPWRITE_API_KEY) return null;
+
+  try {
+    const helpers = createNextServerHelpers({ endpoint, projectId });
+    const user = await helpers.getLoggedInUser();
+    if (!user) return null;
+    const labels: string[] = Array.isArray(user.labels) ? user.labels : [];
+    const role = (Object.entries(ROLE_LABELS) as [FootballLabRole, string][])
+      .find(([, label]) => labels.includes(label))?.[0];
+    return role ? { id: user.$id, role } : null;
+  } catch {
+    return null;
+  }
+}
+
+export function resolveTableId(tableKey: string): string | null {
+  const envName = TABLE_ENV[tableKey];
+  if (!envName) return null;
+  return process.env[envName] || tableKey;
+}
+
+export function canWrite(role: FootballLabRole): boolean {
+  return role === "owner" || role === "admin";
+}
+
+export function validateRecordScope(tableKey: string, data: Record<string, unknown>) {
+  for (const field of RESERVED_FIELDS) {
+    if (field in data) throw new Error(`The field ${field} is managed by Appwrite.`);
+  }
+
+  if (tableKey === "competitions") {
+    if (typeof data.competitionKey !== "string" || !isAllowedCompetition(data.competitionKey)) {
+      throw new Error("Competition record must use one of the 11 approved competition keys.");
+    }
+  }
+
+  if (tableKey === "seasons" && data.seasonKey !== ACTIVE_SEASON) {
+    throw new Error(`Only the ${ACTIVE_SEASON} season can be stored in production.`);
+  }
+
+  if (SCOPE_REQUIRED_TABLES.has(tableKey)) {
+    if (data.season !== ACTIVE_SEASON) {
+      throw new Error(`Production records must have season set to ${ACTIVE_SEASON}.`);
+    }
+    if (typeof data.competitionKey !== "string" || !isAllowedCompetition(data.competitionKey)) {
+      throw new Error("Production records must use one of the 11 approved competition keys.");
+    }
+  }
+
+  if (typeof data.season === "string" && data.season !== ACTIVE_SEASON) {
+    throw new Error(`Only ${ACTIVE_SEASON} production data is allowed.`);
+  }
+  if (typeof data.competitionKey === "string" && !isAllowedCompetition(data.competitionKey)) {
+    throw new Error("Competition is outside Football Lab's approved production scope.");
+  }
+}
+
+export function buildListQueries(tableKey: string, searchParams: URLSearchParams) {
+  const queries: string[] = [];
+  const season = searchParams.get("season");
+  const competitionKey = searchParams.get("competitionKey");
+  const limitValue = Number(searchParams.get("limit") || 25);
+  const limit = Number.isFinite(limitValue) ? Math.min(100, Math.max(1, Math.floor(limitValue))) : 25;
+  const cursor = searchParams.get("cursor");
+
+  if (SCOPE_REQUIRED_TABLES.has(tableKey)) {
+    if (season !== ACTIVE_SEASON || !competitionKey || !isAllowedCompetition(competitionKey)) {
+      throw new Error("List this table with both season=2026/27 and an approved competitionKey filter.");
+    }
+  } else {
+    if (season && season !== ACTIVE_SEASON) throw new Error("Only the 2026/27 season is available.");
+    if (competitionKey && !isAllowedCompetition(competitionKey)) throw new Error("Competition is outside the approved scope.");
+  }
+
+  if (season) queries.push(Query.equal(tableKey === "seasons" ? "seasonKey" : "season", season));
+  if (competitionKey) queries.push(Query.equal("competitionKey", competitionKey));
+  queries.push(Query.limit(limit));
+  if (cursor) queries.push(Query.cursorAfter(cursor));
+  return queries;
+}
+
+export function auditData(action: string, tableKey: string, rowId: string, member: AuthenticatedMember) {
+  console.info(JSON.stringify({
+    event: "football_lab_data_mutation",
+    action,
+    table: tableKey,
+    rowId,
+    actorId: member.id,
+    role: member.role,
+    at: new Date().toISOString()
+  }));
+}
+
+export { ALLOWED_COMPETITIONS, ID, Query, ADMIN_ONLY_TABLES };
