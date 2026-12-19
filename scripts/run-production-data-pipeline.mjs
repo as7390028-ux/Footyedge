@@ -1,4 +1,4 @@
-import { readFileSync, appendFileSync } from "node:fs";
+import { readFileSync, appendFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { Client, TablesDB } from "node-appwrite";
 
@@ -793,6 +793,23 @@ async function buildDerivedStandings(all) {
   return count;
 }
 async function main() {
+  // Each workflow run gets a fresh Step Summary. Older GitHub run logs remain
+  // available in their own run and are deliberately not deleted.
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    const runUrl = process.env.GITHUB_SERVER_URL && process.env.GITHUB_REPOSITORY && process.env.GITHUB_RUN_ID
+      ? process.env.GITHUB_SERVER_URL + "/" + process.env.GITHUB_REPOSITORY + "/actions/runs/" + process.env.GITHUB_RUN_ID
+      : "";
+    writeFileSync(process.env.GITHUB_STEP_SUMMARY,
+      "# Football Lab — PitchAPI import report\\n\\n" +
+      "- Run ID: " + (process.env.GITHUB_RUN_ID || "unknown") + "\\n" +
+      "- Started: " + startedAt + "\\n" +
+      "- Season: " + SEASON + "\\n" +
+      "- Mode: " + (WRITE_ENABLED ? "PRODUCTION WRITE" : "READ-ONLY DRY RUN") + "\\n" +
+      (runUrl ? "- [Open live workflow logs](" + runUrl + ")\\n" : "") +
+      "\\n## Live progress\\n");
+  }
+  console.log("=== FOOTBALL LAB PIPELINE RUN " + (process.env.GITHUB_RUN_ID || "local") + " ===");
+  console.log("Previous runs are retained separately; this run starts with a fresh summary.");
   monitor("startup","Checking credentials and required Appwrite tables.");
   if (!PITCH_KEY) throw new Error("Missing PITCHAPI_API_KEY.");
   if (!APPWRITE_API_KEY || !DATABASE_ID) throw new Error("Missing Appwrite server configuration.");
