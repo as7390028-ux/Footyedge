@@ -15,7 +15,6 @@ const TABLE_ENV: Record<string, string> = {
   competitions: "APPWRITE_TABLE_COMPETITIONS",
   seasons: "APPWRITE_TABLE_SEASONS",
   teams: "APPWRITE_TABLE_TEAMS",
-  players: "APPWRITE_TABLE_PLAYERS",
   model_features: "APPWRITE_TABLE_MODEL_FEATURES",
   team_strength_ratings: "APPWRITE_TABLE_TEAM_STRENGTH_RATINGS",
   competition_teams: "APPWRITE_TABLE_COMPETITION_TEAMS",
