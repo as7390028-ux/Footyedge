@@ -14,7 +14,7 @@ on:
         type: boolean
         default: false
       confirm_deletion:
-        description: "Confirm deletion of only the five retired analytics tables"
+        description: "Confirm deletion of the six retired player-related tables"
         required: true
         type: boolean
         default: false
