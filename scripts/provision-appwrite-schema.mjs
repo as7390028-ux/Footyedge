@@ -148,27 +148,39 @@ for (const spec of schema) {
     continue;
   }
   if (existing) {
-    // Existing production tables are immutable in this provisioning run:
-    // do not add columns or indexes and do not alter their stored rows.
-    console.log("Preserved existing table without changes:", spec.id);
-    continue;
+    // Reconcile schema additively: preserve the table and all existing rows.
+    console.log("Preserving existing table and checking schema:", spec.id);
+  } else {
+    await db.createTable({ databaseId, tableId: spec.id, name: spec.name, permissions: [] });
+    createdTables++;
+    console.log("Created missing table:", spec.id);
+    await waitForAvailable(
+      async () => db.getTable({ databaseId, tableId: spec.id }),
+      "table " + spec.id
+    );
   }
-  await db.createTable({ databaseId, tableId: spec.id, name: spec.name, permissions: [] });
-  createdTables++;
-  console.log("Created missing table:", spec.id);
-  await waitForAvailable(
-    async () => db.getTable({ databaseId, tableId: spec.id }),
-    "table " + spec.id
-  );
+
+  // Add only missing columns. Existing columns with incompatible types stop the
+  // run rather than being altered or deleted.
   for (const column of spec.columns) {
     if (await ensureColumn(databaseId, spec.id, column)) {
       createdColumns++;
       console.log("  Created column:", column.key);
     }
   }
+
+  // Add only missing indexes. Never replace or delete an existing index.
   const indexList = await listAll((queries) => db.listIndexes({ databaseId, tableId: spec.id, queries }));
+  const indexesByKey = new Map(indexList.indexes.map(index => [index.key, index]));
   for (const [key, type, columns] of spec.indexes) {
-    if (indexList.indexes.some(index => index.key === key)) continue;
+    const found = indexesByKey.get(key);
+    if (found) {
+      const actualColumns = Array.isArray(found.columns) ? found.columns : [];
+      if (found.type !== type || JSON.stringify(actualColumns) !== JSON.stringify(columns)) {
+        throw new Error("Existing index mismatch at " + spec.id + "." + key + "; refusing to modify it.");
+      }
+      continue;
+    }
     await db.createIndex({ databaseId, tableId: spec.id, key, type, columns });
     await waitForAvailable(
       async () => db.getIndex({ databaseId, tableId: spec.id, key }),
