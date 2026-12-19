@@ -115,6 +115,13 @@ export function validateRecordScope(tableKey: string, data: Record<string, unkno
     throw new Error(`Only the ${ACTIVE_SEASON} season can be stored in production.`);
   }
 
+  if (tableKey === "match_period_stats" && data.entityType !== "team") {
+    throw new Error("Match period statistics are team-level only.");
+  }
+  if (tableKey === "match_advanced_metrics" && data.entityType !== "team" && data.entityType !== "match") {
+    throw new Error("Advanced metrics must describe a team or the match, never an individual player.");
+  }
+
   if (SCOPE_REQUIRED_TABLES.has(tableKey)) {
     if (typeof data.competitionKey === "string" && isQuarantinedCompetition(data.competitionKey)) {
       throw new Error(`Competition ${data.competitionKey} is quarantined pending official fixture reconciliation.`);
