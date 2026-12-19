@@ -25,33 +25,7 @@ export function normalizeNetworkObjects(payload) {
     }));
 }
 
-export function normalizeHeatmapCells(playerMap) {
-  const grid = playerMap?.grid ?? playerMap;
-  const cells = Array.isArray(grid?.cells) ? grid.cells :
-    Array.isArray(playerMap?.cells) ? playerMap.cells : [];
-  return cells.flatMap(cell => {
-    if (Array.isArray(cell) && cell.length >= 3 &&
-        cell.slice(0, 3).every(value => typeof value === "number" && Number.isFinite(value))) {
-      return [{ x: cell[0], y: cell[1], intensity: cell[2], raw: cell }];
-    }
-    if (cell && typeof cell === "object" &&
-        typeof cell.x === "number" && Number.isFinite(cell.x) &&
-        typeof cell.y === "number" && Number.isFinite(cell.y)) {
-      const intensity = cell.actions ?? cell.intensity ?? cell.value ?? cell.weight;
-      return [{ x: cell.x, y: cell.y,
-        intensity: typeof intensity === "number" && Number.isFinite(intensity) ? intensity : 0,
-        raw: cell }];
-    }
-    return [];
-  });
-}
 
-
-/**
- * PitchAPI lineup payload normalizer.
- * Actual provider payload uses data.home/data.away, starters and subs,
- * with player_id and string shirt_number fields.
- */
 export function normalizeLineupSides(payload) {
   const root = payload?.data?.data ?? payload?.data ?? payload;
   if (!root || typeof root !== "object") return [];
