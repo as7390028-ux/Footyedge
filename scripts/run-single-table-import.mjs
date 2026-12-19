@@ -1,7 +1,7 @@
 import { readFileSync, appendFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { Client, Query, TablesDB } from "node-appwrite";
-import { normalizeTeamObjects, normalizeNetworkObjects, normalizeHeatmapCells } from "./pitchapi-payload-normalizers.mjs";
+import { normalizeTeamObjects, normalizeNetworkObjects, normalizeHeatmapCells, normalizeLineupSides } from "./pitchapi-payload-normalizers.mjs";
 
 // Strip accidental leading backslashes from GitHub Actions variables before use.
 const envValue = name => String(process.env[name] ?? "").trim().replace(/^\\+/, "");
@@ -331,9 +331,9 @@ function normalizeMatch(match,target,league) {
   return {data,home,away};
 }
 async function cachedPayload(match,endpoint) {
-  // Reproject an existing raw shot response into shots without another PitchAPI request.
+  // Reproject cached shot and lineup responses without another PitchAPI request.
   // Other endpoint cache reads remain exclusive to the raw_api_responses target.
-  if (TARGET_TABLE !== "raw_api_responses" && !(TARGET_TABLE === "shots" && endpoint.key === "shots")) return null;
+  if (TARGET_TABLE !== "raw_api_responses" && !(TARGET_TABLE === "shots" && endpoint.key === "shots") && !(TARGET_TABLE === "match_lineups" && endpoint.key === "lineups")) return null;
   const matchId=match.data.providerId;
   const rowId=hashId("pitchapi-cache|"+matchId+"|"+endpoint.key);
   const row=await getRow("raw_api_responses",rowId);
