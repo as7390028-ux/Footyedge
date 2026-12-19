@@ -18,14 +18,14 @@ The API key needs database read access and schema-management scopes for tables, 
 
 Open GitHub → Actions → **Provision Appwrite TablesDB** → **Run workflow**. The workflow always checks out `main`.
 
-The script creates the 24 prediction-platform tables, typed columns and indexes. It is safe to rerun: existing tables, matching columns and indexes are skipped. It never deletes tables, columns, indexes or rows. If it finds an existing column with a conflicting type, it stops and reports the conflict instead of changing it. Tables are created with an empty permissions list; no public table access is granted.
+The script creates the 23 prediction-platform tables, typed columns and indexes. It is safe to rerun: existing tables, matching columns and indexes are skipped. It never deletes tables, columns, indexes or rows. If it finds an existing column with a conflicting type, it stops and reports the conflict instead of changing it. Tables are created with an empty permissions list; no public table access is granted.
 
 After provisioning, inspect the workflow summary/logs and verify the database schema in Appwrite Console. This workflow creates schema only; it does not import PitchAPI football data or grant member access.
 
 
 ## Retire legacy player analytics tables
 
-The prediction-only schema no longer provisions or writes to `player_match_stats`, `player_season_stats`, `player_physical_stats`, `player_heatmap_cells` or `player_action_stats` and the obsolete `players` identity table. Existing Appwrite tables are never dropped by the additive schema provisioner.
+The prediction-only schema no longer provisions or writes to `players`, `player_match_stats`, `player_season_stats`, `player_physical_stats`, `player_heatmap_cells` or `player_action_stats`. Existing Appwrite tables are never dropped by the additive schema provisioner.
 
 1. Run the **Football Lab Appwrite full export** workflow and verify the exported backup.
 2. Run **Retire legacy player analytics tables** with `audit_only=true` to see which legacy tables exist.
