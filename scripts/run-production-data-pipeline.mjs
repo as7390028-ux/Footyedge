@@ -378,7 +378,6 @@ async function recordEndpointAvailability(match,target,endpointKey,issueType,det
 }
 async function projectPayload(match,target,endpointKey,result) {
   const data=result?.data ?? result;
-  const now=new Date().toISOString();
   const scope={competitionKey:target.key,season:SEASON,matchId:match.data.providerId};
   if (endpointKey==="events") {
     for (const item of arrayAt(data,["events"])) {
@@ -496,7 +495,16 @@ async function projectPayload(match,target,endpointKey,result) {
         sourceUpdatedAt:sourceTimestamp(data)
       });
     }
-    if (!data?.home && !data?.away) {
+    for (const teamData of arrayAt(data,["teams","team_stats","teamStats"])) {
+      const teamId=str(teamData.team_id) || str(teamData.teamId) || str(teamData.team?.id);
+      if (!teamId) continue;
+      await saveRow("match_advanced_metrics",hashId(match.data.providerId+"|team|"+teamId+"|advanced-team"),{
+        ...scope,entityType:"team",entityId:teamId,metricGroup:"advanced-team",
+        metrics:JSON.stringify(teamData),metricSource:PROVIDER,metricVersion:"provider-raw-v1",
+        sourceUpdatedAt:sourceTimestamp(data)
+      });
+    }
+    if (!data?.home && !data?.away && !arrayAt(data,["teams","team_stats","teamStats"]).length) {
       await saveRow("match_advanced_metrics",hashId(match.data.providerId+"|match|"+match.data.providerId+"|advanced-team"),{
         ...scope,entityType:"match",entityId:match.data.providerId,metricGroup:"advanced-team",
         metrics:JSON.stringify(data),metricSource:PROVIDER,metricVersion:"provider-raw-v1",
@@ -560,7 +568,8 @@ async function projectPayload(match,target,endpointKey,result) {
   }
   if (endpointKey==="heatmaps") {
     const playerHeatmaps=arrayAt(data,["players","heatmaps","player_heatmaps"]);
-    for (const playerMap of playerHeatmaps) {
+    const heatmapItems=playerHeatmaps.length?playerHeatmaps:(Array.isArray(data)?data:[]);
+    for (const playerMap of heatmapItems) {
       const playerId=str(playerMap.player?.id) || str(playerMap.player_id) || str(playerMap.playerId);
       if (!playerId) continue;
       if (str(playerMap.team_id)) teamIdsToFetch.add(playerMap.team_id);
