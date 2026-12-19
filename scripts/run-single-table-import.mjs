@@ -458,21 +458,34 @@ async function projectPayload(match,target,endpointKey,result) {
     }
   }
   if (endpointKey==="team-stats") {
-    const sides=[["home",data?.home],["away",data?.away]];
-    for (const [side,metrics] of sides) {
-      if (!metrics || typeof metrics!=="object") continue;
-      const teamId=side==="home"?match.home.id:match.away.id;
-      await saveRow("team_match_stats",hashId(match.data.providerId+"|"+teamId+"|full"),{
-        ...scope,teamId,period:"full",metrics:JSON.stringify(metrics),metricSource:PROVIDER,
-        sourceUpdatedAt:sourceTimestamp(data)
-      });
-      const periods=Array.isArray(metrics.periods)?metrics.periods:[];
-      for (const p of periods) {
-        await saveRow("match_period_stats",hashId(match.data.providerId+"|team|"+teamId+"|"+periodName(p)),{
-          ...scope,entityType:"team",entityId:teamId,period:periodName(p),
-          metrics:JSON.stringify(p),metricSource:PROVIDER,sourceUpdatedAt:sourceTimestamp(p)
-        });
+    const normalizedPeriods=normalizeMatchStats(result);
+    if (!normalizedPeriods.length) {
+      throw new Error("PitchAPI team-stats payload did not match data.periods[].groups[].items[]; no rows were written.");
+    }
+    let fullMatchRows=0;
+    for (const item of normalizedPeriods) {
+      const label=normalize(item.period);
+      const isFullMatch=label.includes("full") || label==="match" || label.includes("full match") || label==="total";
+      for (const side of ["home","away"]) {
+        const teamId=side==="home" ? (item.homeTeamId || match.home.id) : (item.awayTeamId || match.away.id);
+        const metrics=side==="home" ? item.homeMetrics : item.awayMetrics;
+        if (!teamId || !metrics || !Object.keys(metrics).length) continue;
+        if (isFullMatch) {
+          await saveRow("team_match_stats",hashId(match.data.providerId+"|"+teamId+"|full"),{
+            ...scope,teamId,period:"full",metrics:JSON.stringify(metrics),metricSource:PROVIDER,
+            sourceUpdatedAt:sourceTimestamp(data)
+          });
+          fullMatchRows++;
+        } else {
+          await saveRow("match_period_stats",hashId(match.data.providerId+"|team|"+teamId+"|"+periodName({period:item.period})),{
+            ...scope,entityType:"team",entityId:teamId,period:periodName({period:item.period}),
+            metrics:JSON.stringify(metrics),metricSource:PROVIDER,sourceUpdatedAt:sourceTimestamp(data)
+          });
+        }
       }
+    }
+    if (TARGET_TABLE==="team_match_stats" && fullMatchRows===0) {
+      throw new Error("PitchAPI team-stats response contained periods but no recognized full-match period; no team_match_stats rows were written.");
     }
   }
   if (endpointKey==="lineups") {
@@ -959,7 +972,7 @@ async function main() {
     status:"success",mode:"production-write",selectedTable:TARGET_TABLE,season:SEASON,
     existingMatchesLoaded:fixtureResult.total,coreRecordsWritten:0,requestsUsed:runRequests,quotaDay:ledger.day,
     quotaReserved:ledger.reserved,providerRemaining:ledger.observedRemaining,
-    hardDailyCap:HARD_DAILY_CAP,enrichment,derivedStandingRows,referenceProfiles,inserted,updated,skipped,errors
+    hardDailyCap:HARD_DAILY_CAP,enrichment,derivedStandingRows,inserted,updated,skipped,errors
   },null,2));
 }
 main().catch(error=>{
