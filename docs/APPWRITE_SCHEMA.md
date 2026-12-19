@@ -6,7 +6,6 @@ Football Lab is a private **team-based match prediction, fixtures and results** 
 
 - No player profiles, statistics, comparison, scouting, recruitment, physical analytics, player heatmaps or player prediction features.
 - Keep Match Centre lineups, events and shots. Provider player IDs are attribution fields only; lineup names are stored directly on lineup rows when supplied.
-- No standalone `players` table is used. Provider player IDs remain attribution fields, while lineup display names are stored directly on `match_lineups` rows when supplied.
 - Match-period and advanced metrics are **team or match level only**.
 - Historical seasons must not be written to production. If historical model research is approved later, isolate it in a separate database/project.
 
@@ -64,8 +63,9 @@ Do not provision or write to these legacy player-analytics tables:
 - `player_physical_stats`
 - `player_heatmap_cells`
 - `player_action_stats`
+- `players` (legacy standalone identity table)
 
-The schema provisioner is additive and does not delete existing tables or rows. Before removing any legacy Appwrite table, export/backup it, verify that no active workflow or page depends on it, then delete it explicitly in Appwrite Console. Do not delete `match_lineups` or player attribution fields in events/shots.
+The schema provisioner is additive and does not delete existing tables or rows. Export and verify a full database backup, then use the guarded **Retire legacy player analytics tables** workflow. It audits first and deletes only the six retired tables after separate backup and deletion confirmations. Do not delete `match_lineups` or player attribution fields in events/shots.
 
 ## Indexes and uniqueness
 
