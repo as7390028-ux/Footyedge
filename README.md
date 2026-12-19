@@ -26,7 +26,7 @@ This is a statistical football information platform. Forecasts are estimates, no
 - Player performance, physical and heatmap analytics
 - Player-statistics API enrichment endpoints
 
-**Lineups are retained as match information.** Starting XI, substitutes, shirt numbers, positions and formations remain available in Match Centre. The player identity records needed to display lineup names and match-event/shot attribution may remain as supporting reference data; they are not a player analytics product.
+**Lineups are retained as match information.** Starting XI, substitutes, shirt numbers, positions and formations remain available in Match Centre. Player IDs remain only as match attribution fields. Lineup display names are stored directly on lineup rows when PitchAPI supplies them.
 
 ## Production data allowlist
 
