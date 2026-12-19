@@ -486,6 +486,27 @@ async function syncFixtures() {
   });
   return {all,total};
 }
+const CHECKPOINT_JOB="pitchapi-enrichment-2026-27";
+function checkpointId(matchId,competitionKey,endpointKey) {
+  return hashId(CHECKPOINT_JOB+"|"+SEASON+"|"+competitionKey+"|"+matchId+"|"+endpointKey);
+}
+async function readCheckpoint(matchId,competitionKey,endpointKey) {
+  return getRow("import_checkpoints",checkpointId(matchId,competitionKey,endpointKey));
+}
+async function writeCheckpoint(matchId,competitionKey,endpointKey,values={}) {
+  const id=checkpointId(matchId,competitionKey,endpointKey);
+  const previous=await getRow("import_checkpoints",id);
+  await saveRow("import_checkpoints",id,{
+    jobName:CHECKPOINT_JOB,season:SEASON,competitionKey,matchId,endpoint:endpointKey,
+    fetchStatus:values.fetchStatus||previous?.fetchStatus||"pending",
+    projectionStatus:values.projectionStatus||previous?.projectionStatus||"pending",
+    attempts:Number(previous?.attempts||0)+(values.incrementAttempt?1:0),
+    ...(values.lastError?{lastError:String(values.lastError).slice(0,4000)}:{}),
+    ...(values.fetchedAt?{fetchedAt:values.fetchedAt}:previous?.fetchedAt?{fetchedAt:previous.fetchedAt}:{}),
+    ...(values.projectedAt?{projectedAt:values.projectedAt}:previous?.projectedAt?{projectedAt:previous.projectedAt}:{}),
+    updatedAt:new Date().toISOString()
+  });
+}
 async function enrichMatches(all) {
   monitor("match_enrichment","Starting enrichment of existing Appwrite match rows only.");
   if (!WRITE_ENABLED) return;
@@ -517,16 +538,41 @@ async function enrichMatches(all) {
     for (const endpoint of selected) {
       const path="/matches/"+encodeURIComponent(entry.match.data.providerId)+endpoint.path;
       console.log("MATCH_ENDPOINT "+JSON.stringify({matchId:entry.match.data.providerId,competition:entry.target.key,endpoint:endpoint.key,matchProgress:completedMatches+"/"+matches.length}));
-      const cache=await cachedPayload(entry.match,endpoint);
-      if (cache) { collectReferenceIds(entry.match,endpoint.key,cache.body); skipped++; continue; }
+      const matchId=entry.match.data.providerId;
+      const checkpoint=await readCheckpoint(matchId,entry.target.key,endpoint.key);
+      if (checkpoint?.fetchStatus==="complete" && checkpoint?.projectionStatus==="complete") {
+        skipped++;
+        continue;
+      }
       try {
-        const result=await pitchGet(path);
-        await savePayload(entry.match.data.providerId,endpoint,path,result,entry.match.data.status);
-        await projectPayload(entry.match,entry.target,endpoint.key,result);
-        enriched++;
+        const cache=await cachedPayload(entry.match,endpoint);
+        let result;
+        if (cache) {
+          result=cache.body;
+          collectReferenceIds(entry.match,endpoint.key,result);
+          skipped++;
+        } else {
+          result=await pitchGet(path);
+          await savePayload(matchId,endpoint,path,result,entry.match.data.status);
+        }
+        await writeCheckpoint(matchId,entry.target.key,endpoint.key,{
+          fetchStatus:"complete",projectionStatus:"pending",
+          fetchedAt:new Date().toISOString(),incrementAttempt:!cache
+        });
+        if (!(result?.error?.code && !result?.data)) {
+          await projectPayload(entry.match,entry.target,endpoint.key,result);
+        }
+        await writeCheckpoint(matchId,entry.target.key,endpoint.key,{
+          fetchStatus:"complete",projectionStatus:"complete",projectedAt:new Date().toISOString()
+        });
+        if (!cache) enriched++;
       } catch (error) {
         if (["ANALYTICS_UNAVAILABLE","HALVES_UNAVAILABLE","RESOURCE_NOT_FOUND"].includes(error.code)) {
-          await savePayload(entry.match.data.providerId,endpoint,path,{error:{code:error.code},data:null},entry.match.data.status);
+          await savePayload(matchId,endpoint,path,{error:{code:error.code},data:null},entry.match.data.status);
+          await writeCheckpoint(matchId,entry.target.key,endpoint.key,{
+            fetchStatus:"unsupported",projectionStatus:"complete",lastError:error.code,
+            fetchedAt:new Date().toISOString(),projectedAt:new Date().toISOString(),incrementAttempt:true
+          });
           skipped++;
           continue;
         }
@@ -536,7 +582,11 @@ async function enrichMatches(all) {
           return {enriched,skippedByBudget};
         }
         errors++;
-        console.error("Endpoint failed for "+entry.match.data.providerId+" ("+endpoint.key+"): "+error.message);
+        await writeCheckpoint(matchId,entry.target.key,endpoint.key,{
+          fetchStatus:checkpoint?.fetchStatus||"failed",projectionStatus:"failed",
+          lastError:error.message,incrementAttempt:true
+        });
+        console.error("Endpoint failed for "+matchId+" ("+endpoint.key+"): "+error.message);
       }
     }
   }
