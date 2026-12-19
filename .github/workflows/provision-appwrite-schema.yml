@@ -9,7 +9,7 @@ on:
         type: boolean
         default: true
       confirm_schema_provisioning:
-        description: "Authorize creation of missing tables, columns and indexes (ignored in audit-only mode)"
+        description: "Authorize additive creation of missing tables, columns and indexes; existing data is preserved (ignored in audit-only mode)"
         required: true
         type: boolean
         default: false
