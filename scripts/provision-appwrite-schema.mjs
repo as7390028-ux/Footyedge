@@ -74,7 +74,15 @@ async function ensureColumn(databaseId, tableId, column) {
   const existing = await listAll((queries) => db.listColumns({ databaseId, tableId, queries }));
   const found = existing.columns.find(item => item.key === column.key);
   if (found) {
-    if (found.type !== column.type) throw new Error(tableId + "." + column.key + " exists as " + found.type + "; expected " + column.type + ". No changes made.");
+    // Appwrite may report float columns as "double" in schema responses.
+    // Both names represent the TablesDB floating-point column/API type.
+    const existingType = found.type === "double" ? "float" : found.type;
+    if (existingType !== column.type) {
+      throw new Error(tableId + "." + column.key + " exists as " + found.type + "; expected " + column.type + ". No changes made.");
+    }
+    if (found.type !== column.type) {
+      console.log("  Compatible existing column:", column.key, "(" + found.type + " -> " + column.type + ")");
+    }
     return false;
   }
   const common = { databaseId, tableId, key: column.key, required: false };
