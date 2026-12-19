@@ -417,16 +417,9 @@ function collectReferenceIds(match,endpointKey,result) {
     }
   }
   if (endpointKey==="lineups") {
-    for (const side of ["home","away"]) {
-      const sheet=data?.[side];
-      if (!sheet || typeof sheet!=="object") continue;
-      teamIdsToFetch.add(side==="home"?match.home.id:match.away.id);
-      for (const group of ["starters","substitutes","bench"]) {
-        for (const item of (Array.isArray(sheet[group])?sheet[group]:[])) {
-          const playerId=str(item.player?.id) || str(item.id);
-          if (playerId) playerIdsToFetch.add(playerId);
-        }
-      }
+    for (const lineup of normalizeLineupSides(result)) {
+      teamIdsToFetch.add(lineup.side==="home"?match.home.id:match.away.id);
+      for (const player of lineup.players) playerIdsToFetch.add(player.playerId);
     }
   }
 }
