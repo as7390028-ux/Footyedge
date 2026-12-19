@@ -357,8 +357,29 @@ function collectReferenceIds(match,endpointKey,result) {
     }
   }
 }
+function sourceTimestamp(data) {
+  const value=data?.updated_at ?? data?.updatedAt ?? data?.timestamp ?? data?.captured_at;
+  const parsed=typeof value==="number" ? new Date(value<1e12?value*1000:value) : new Date(value || Date.now());
+  return Number.isNaN(parsed.getTime()) ? new Date().toISOString() : parsed.toISOString();
+}
+function periodName(item) {
+  const value=item?.period ?? item?.half ?? item?.segment ?? item?.period_name ?? item?.periodName;
+  if (typeof value==="number") return "period-" + value;
+  if (typeof value==="string" && value.trim()) return value.trim().slice(0,40);
+  return "provider-period-unspecified";
+}
+async function recordEndpointAvailability(match,target,endpointKey,issueType,details) {
+  const issueId=hashId("endpoint-quality|"+match.data.providerId+"|"+endpointKey+"|"+issueType);
+  await saveRow("data_quality_issues",issueId,{
+    entityType:"match-endpoint",entityId:match.data.providerId,field:endpointKey,issueType,
+    details:JSON.stringify(details || {}),competitionKey:target.key,season:SEASON,
+    detectedAt:new Date().toISOString(),resolved:false
+  });
+}
 async function projectPayload(match,target,endpointKey,result) {
   const data=result?.data ?? result;
+  const now=new Date().toISOString();
+  const scope={competitionKey:target.key,season:SEASON,matchId:match.data.providerId};
   if (endpointKey==="events") {
     for (const item of arrayAt(data,["events"])) {
       if (str(item.team_id)) teamIdsToFetch.add(item.team_id);
@@ -366,8 +387,8 @@ async function projectPayload(match,target,endpointKey,result) {
       if (str(item.sub_in_player?.id)) playerIdsToFetch.add(item.sub_in_player.id);
       const eventId=str(item.id) || hashId(JSON.stringify(item));
       await saveRow("match_events",hashId(match.data.providerId+"|"+eventId),{
-        competitionKey:target.key,season:SEASON,matchId:match.data.providerId,providerEventId:eventId,
-        type:str(item.type) || "unknown",...(Number.isInteger(item.minute)?{minute:item.minute}:{}),
+        ...scope,providerEventId:eventId,type:str(item.type) || "unknown",
+        ...(Number.isInteger(item.minute)?{minute:item.minute}:{}),
         ...(Number.isInteger(item.minute_added)?{extraMinute:item.minute_added}:{}),
         ...(str(item.team_id)?{teamId:item.team_id}:{}),
         ...(str(item.player?.id)?{playerId:item.player.id}:{}),
@@ -383,7 +404,7 @@ async function projectPayload(match,target,endpointKey,result) {
       if (str(item.player?.id)) playerIdsToFetch.add(item.player.id);
       const shotId=str(item.id) || hashId(JSON.stringify(item));
       await saveRow("shots",hashId(match.data.providerId+"|"+shotId),{
-        competitionKey:target.key,season:SEASON,matchId:match.data.providerId,providerShotId:shotId,
+        ...scope,providerShotId:shotId,
         ...(str(item.team_id)?{teamId:item.team_id}:{}),...(str(item.player?.id)?{playerId:item.player.id}:{}),
         ...(num(item.x)!==undefined?{x:item.x}:{}),...(num(item.y)!==undefined?{y:item.y}:{}),
         ...(num(item.expected_goals)!==undefined?{xg:item.expected_goals}:{}),
@@ -400,24 +421,37 @@ async function projectPayload(match,target,endpointKey,result) {
       if (!metrics || typeof metrics!=="object") continue;
       const teamId=side==="home"?match.home.id:match.away.id;
       await saveRow("team_match_stats",hashId(match.data.providerId+"|"+teamId+"|full"),{
-        competitionKey:target.key,season:SEASON,matchId:match.data.providerId,teamId,
-        period:"full",metrics:JSON.stringify(metrics),metricSource:PROVIDER,sourceUpdatedAt:new Date().toISOString()
+        ...scope,teamId,period:"full",metrics:JSON.stringify(metrics),metricSource:PROVIDER,
+        sourceUpdatedAt:sourceTimestamp(data)
       });
+      const periods=Array.isArray(metrics.periods)?metrics.periods:[];
+      for (const p of periods) {
+        await saveRow("match_period_stats",hashId(match.data.providerId+"|team|"+teamId+"|"+periodName(p)),{
+          ...scope,entityType:"team",entityId:teamId,period:periodName(p),
+          metrics:JSON.stringify(p),metricSource:PROVIDER,sourceUpdatedAt:sourceTimestamp(p)
+        });
+      }
     }
   }
   if (endpointKey==="player-stats" || endpointKey==="player-halves") {
-    for (const item of arrayAt(data,["players","player_stats"])) {
-      const playerId=str(item.player?.id) || str(item.player_id) || str(item.id);
+    for (const item of arrayAt(data,["players","player_stats","playerStats"])) {
+      const playerId=str(item.player?.id) || str(item.player_id) || str(item.playerId) || str(item.id);
       if (!playerId) continue;
       playerIdsToFetch.add(playerId);
       if (str(item.team_id)) teamIdsToFetch.add(item.team_id);
-      if (endpointKey==="player-halves") continue;
-      await saveRow("player_match_stats",hashId(match.data.providerId+"|"+playerId),{
-        competitionKey:target.key,season:SEASON,matchId:match.data.providerId,playerId,
-        ...(str(item.team_id)?{teamId:item.team_id}:{}),
-        ...(Number.isInteger(item.minutes)?{minutes:item.minutes}:{}),
-        metrics:JSON.stringify(item),metricSource:PROVIDER,sourceUpdatedAt:new Date().toISOString()
-      });
+      if (endpointKey==="player-halves") {
+        const period=periodName(item);
+        await saveRow("match_period_stats",hashId(match.data.providerId+"|player|"+playerId+"|"+period),{
+          ...scope,entityType:"player",entityId:playerId,period,metrics:JSON.stringify(item),
+          metricSource:PROVIDER,sourceUpdatedAt:sourceTimestamp(data)
+        });
+      } else {
+        await saveRow("player_match_stats",hashId(match.data.providerId+"|"+playerId),{
+          ...scope,playerId,...(str(item.team_id)?{teamId:item.team_id}:{}),
+          ...(Number.isInteger(item.minutes)?{minutes:item.minutes}:{}),
+          metrics:JSON.stringify(item),metricSource:PROVIDER,sourceUpdatedAt:sourceTimestamp(data)
+        });
+      }
     }
   }
   if (endpointKey==="lineups") {
@@ -433,8 +467,8 @@ async function projectPayload(match,target,endpointKey,result) {
           if (!playerId) continue;
           playerIdsToFetch.add(playerId);
           await saveRow("match_lineups",hashId(match.data.providerId+"|"+teamId+"|"+playerId),{
-            competitionKey:target.key,season:SEASON,matchId:match.data.providerId,teamId,playerId,
-            isStarting, ...(Number.isInteger(item.shirt_number)?{shirtNumber:item.shirt_number}:{}),
+            ...scope,teamId,playerId,isStarting,
+            ...(Number.isInteger(item.shirt_number)?{shirtNumber:item.shirt_number}:{}),
             ...(str(item.position)?{position:item.position.slice(0,50)}:{}),
             ...(str(sheet.formation)?{formation:sheet.formation.slice(0,30)}:{}),
             lineupStatus:sheet.confirmed===true?"confirmed":"predicted",
@@ -444,6 +478,118 @@ async function projectPayload(match,target,endpointKey,result) {
         }
       }
     }
+  }
+  if (endpointKey==="momentum") {
+    await saveRow("match_advanced_metrics",hashId(match.data.providerId+"|match|"+match.data.providerId+"|momentum"),{
+      ...scope,entityType:"match",entityId:match.data.providerId,metricGroup:"momentum",
+      metrics:JSON.stringify(data),metricSource:PROVIDER,metricVersion:"provider-raw-v1",
+      sourceUpdatedAt:sourceTimestamp(data)
+    });
+  }
+  if (endpointKey==="advanced-team") {
+    for (const [side,teamData] of [["home",data?.home],["away",data?.away]]) {
+      if (!teamData || typeof teamData!=="object") continue;
+      const teamId=side==="home"?match.home.id:match.away.id;
+      await saveRow("match_advanced_metrics",hashId(match.data.providerId+"|team|"+teamId+"|advanced-team"),{
+        ...scope,entityType:"team",entityId:teamId,metricGroup:"advanced-team",
+        metrics:JSON.stringify(teamData),metricSource:PROVIDER,metricVersion:"provider-raw-v1",
+        sourceUpdatedAt:sourceTimestamp(data)
+      });
+    }
+    if (!data?.home && !data?.away) {
+      await saveRow("match_advanced_metrics",hashId(match.data.providerId+"|match|"+match.data.providerId+"|advanced-team"),{
+        ...scope,entityType:"match",entityId:match.data.providerId,metricGroup:"advanced-team",
+        metrics:JSON.stringify(data),metricSource:PROVIDER,metricVersion:"provider-raw-v1",
+        sourceUpdatedAt:sourceTimestamp(data)
+      });
+    }
+  }
+  if (endpointKey==="advanced-players") {
+    for (const item of arrayAt(data,["players","player_stats","playerStats"])) {
+      const playerId=str(item.player?.id) || str(item.player_id) || str(item.playerId) || str(item.id);
+      if (!playerId) continue;
+      playerIdsToFetch.add(playerId);
+      if (str(item.team_id)) teamIdsToFetch.add(item.team_id);
+      await saveRow("match_advanced_metrics",hashId(match.data.providerId+"|player|"+playerId+"|advanced-player"),{
+        ...scope,entityType:"player",entityId:playerId,metricGroup:"advanced-player",
+        metrics:JSON.stringify(item),metricSource:PROVIDER,metricVersion:"provider-raw-v1",
+        sourceUpdatedAt:sourceTimestamp(data)
+      });
+      const physicalKeys=Object.keys(item).filter(key=>/(distance|sprint|speed|acceleration|physical|high_intensity)/i.test(key));
+      if (physicalKeys.length) {
+        const physical={};
+        for (const key of physicalKeys) physical[key]=item[key];
+        await saveRow("player_physical_stats",hashId(match.data.providerId+"|"+playerId+"|full"),{
+          ...scope,playerId,...(str(item.team_id)?{teamId:item.team_id}:{}),
+          period:"full",metrics:JSON.stringify(physical),metricSource:PROVIDER,
+          sourceUpdatedAt:sourceTimestamp(data)
+        });
+      }
+      const actionKeys=Object.keys(item).filter(key=>/(progressive|xt|xT|carry|dribble|pressure|action|possession_value|territory|ppda)/i.test(key));
+      if (actionKeys.length) {
+        const actions={};
+        for (const key of actionKeys) actions[key]=item[key];
+        await saveRow("player_action_stats",hashId(match.data.providerId+"|"+playerId+"|advanced-actions"),{
+          ...scope,playerId,...(str(item.team_id)?{teamId:item.team_id}:{}),
+          actionType:"advanced-actions",metrics:JSON.stringify(actions),metricSource:PROVIDER,
+          metricVersion:"provider-raw-v1",sourceUpdatedAt:sourceTimestamp(data)
+        });
+      }
+    }
+  }
+  if (endpointKey==="passing-network") {
+    const sides=[["home",data?.home],["away",data?.away]];
+    for (const [side,network] of sides) {
+      if (!network || typeof network!=="object") continue;
+      const teamId=side==="home"?match.home.id:match.away.id;
+      await saveRow("passing_networks",hashId(match.data.providerId+"|"+teamId),{
+        ...scope,teamId,nodes:JSON.stringify(network.nodes ?? []),edges:JSON.stringify(network.edges ?? []),
+        metrics:JSON.stringify(network.metrics ?? network),metricSource:PROVIDER,
+        sourceUpdatedAt:sourceTimestamp(data)
+      });
+    }
+    for (const network of arrayAt(data,["teams","networks"])) {
+      const teamId=str(network.team_id) || str(network.teamId);
+      if (!teamId) continue;
+      await saveRow("passing_networks",hashId(match.data.providerId+"|"+teamId),{
+        ...scope,teamId,nodes:JSON.stringify(network.nodes ?? []),edges:JSON.stringify(network.edges ?? []),
+        metrics:JSON.stringify(network.metrics ?? network),metricSource:PROVIDER,
+        sourceUpdatedAt:sourceTimestamp(data)
+      });
+    }
+  }
+  if (endpointKey==="heatmaps") {
+    const playerHeatmaps=arrayAt(data,["players","heatmaps","player_heatmaps"]);
+    for (const playerMap of playerHeatmaps) {
+      const playerId=str(playerMap.player?.id) || str(playerMap.player_id) || str(playerMap.playerId);
+      if (!playerId) continue;
+      if (str(playerMap.team_id)) teamIdsToFetch.add(playerMap.team_id);
+      playerIdsToFetch.add(playerId);
+      const cells=arrayAt(playerMap,["cells","points","coordinates","heatmap"]);
+      for (let index=0;index<cells.length;index++) {
+        const cell=cells[index];
+        if (num(cell.x)===undefined || num(cell.y)===undefined) continue;
+        await saveRow("player_heatmap_cells",hashId(match.data.providerId+"|"+playerId+"|"+index),{
+          ...scope,playerId,...(str(playerMap.team_id)?{teamId:playerMap.team_id}:{}),
+          cellIndex:index,x:cell.x,y:cell.y,
+          ...(num(cell.intensity ?? cell.value ?? cell.weight)!==undefined
+            ?{intensity:num(cell.intensity ?? cell.value ?? cell.weight)}:{}),
+          payload:JSON.stringify(cell),metricSource:PROVIDER
+        });
+      }
+    }
+  }
+  if (endpointKey==="live-snapshot") {
+    const snapshotId=str(data?.id) || str(data?.snapshot_id) || hashId(JSON.stringify(data));
+    await saveRow("live_match_snapshots",hashId(match.data.providerId+"|"+snapshotId),{
+      ...scope,providerSnapshotId:snapshotId,capturedAt:sourceTimestamp(data),
+      matchStatus:match.data.status,
+      scoreState:JSON.stringify(data?.score ?? data?.score_state ?? {
+        home:match.data.homeScore ?? null,away:match.data.awayScore ?? null
+      }),
+      metrics:JSON.stringify(data?.statistics ?? data?.metrics ?? {}),
+      eventsState:JSON.stringify(data?.events ?? []),metricSource:PROVIDER
+    });
   }
 }
 async function syncFixtures() {
@@ -531,7 +677,7 @@ async function enrichMatches(all) {
     const selected=finished
       ? endpoints.filter(item=>item.key!=="live-snapshot")
       : started
-        ? endpoints.filter(item=>["match","lineups","live-snapshot"].includes(item.key))
+        ? endpoints.filter(item=>["match","events","shots","lineups","team-stats","player-stats","momentum","live-snapshot"].includes(item.key))
         : nearKickoff
           ? endpoints.filter(item=>["match","lineups"].includes(item.key))
           : endpoints.filter(item=>item.key==="match");
@@ -568,6 +714,7 @@ async function enrichMatches(all) {
         if (!cache) enriched++;
       } catch (error) {
         if (["ANALYTICS_UNAVAILABLE","HALVES_UNAVAILABLE","RESOURCE_NOT_FOUND"].includes(error.code)) {
+          await recordEndpointAvailability(entry.match,entry.target,endpoint.key,"endpoint_unavailable",{providerCode:error.code});
           await savePayload(matchId,endpoint,path,{error:{code:error.code},data:null},entry.match.data.status);
           await writeCheckpoint(matchId,entry.target.key,endpoint.key,{
             fetchStatus:"unsupported",projectionStatus:"complete",lastError:error.code,
