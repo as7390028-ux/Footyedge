@@ -206,11 +206,8 @@ async function getRow(tableId,rowId) {
   catch (e) { if (e?.code === 404 || e?.type === "row_not_found") return null; throw e; }
 }
 async function saveRow(tableId,rowId,data) {
-  // Enforce the central invariant: this run may write to exactly one selected table.
-  if (tableId !== TARGET_TABLE) {
-    console.log("TABLE_WRITE_BLOCKED "+JSON.stringify({selectedTable:TARGET_TABLE,blockedTable:tableId,rowId}));
-    return;
-  }
+  // Strict single-table mode: unrelated projections are discarded silently.
+  if (tableId !== TARGET_TABLE) return false;
   try {
     await db.createRow({databaseId:DATABASE_ID,tableId,rowId,data,permissions:[]});
     inserted++;
@@ -223,8 +220,8 @@ async function saveRow(tableId,rowId,data) {
 async function loadLedger() {
   const day = utcDay();
   ledgerRowId = hashId("pitchapi-quota-ledger|" + day);
-  const row = await getRow("raw_api_responses",ledgerRowId);
-  let databaseLedger = row ? JSON.parse(row.response || "{}") : null;
+  // Quota state lives only in the workflow cache; never read another Appwrite table.
+  let databaseLedger = null;
   const cachePath = ".pitchapi-quota/ledger.json";
   let cachedLedger = null;
   if (existsSync(cachePath)) {
@@ -246,15 +243,7 @@ async function loadLedger() {
 async function persistLedger() {
   mkdirSync(".pitchapi-quota",{recursive:true});
   writeFileSync(".pitchapi-quota/ledger.json",JSON.stringify(ledger));
-  // The cache file carries the daily ledger across one-table workflow runs.
-  // Appwrite is updated only when raw_api_responses is the selected table.
-  if (TARGET_TABLE === "raw_api_responses") {
-    await saveRow("raw_api_responses",ledgerRowId,{
-      provider:PROVIDER,endpoint:"quota-ledger",params:JSON.stringify({utcDay:ledger.day}),
-      response:JSON.stringify(ledger),fetchedAt:new Date().toISOString(),
-      entityType:"quota-ledger",entityId:ledger.day,contentHash:hashId(JSON.stringify(ledger))
-    });
-  }
+  // The workflow cache carries quota state across one-table runs. No Appwrite side writes.
 }
 async function reserveRequest() {
   // Dry runs still consume provider quota, so ledger reservations are always persisted.
@@ -342,6 +331,8 @@ function normalizeMatch(match,target,league) {
   return {data,home,away};
 }
 async function cachedPayload(match,endpoint) {
+  // Raw-response caching is intentionally disabled unless raw_api_responses is selected.
+  if (TARGET_TABLE !== "raw_api_responses") return null;
   const matchId=match.data.providerId;
   const rowId=hashId("pitchapi-cache|"+matchId+"|"+endpoint.key);
   const row=await getRow("raw_api_responses",rowId);
@@ -360,6 +351,7 @@ async function cachedPayload(match,endpoint) {
   try { return {rowId,body:JSON.parse(row.response),cached:true}; } catch { return null; }
 }
 async function savePayload(matchId,endpoint,path,result,status) {
+  if (TARGET_TABLE !== "raw_api_responses") return;
   const rowId=hashId("pitchapi-cache|"+matchId+"|"+endpoint.key);
   await saveRow("raw_api_responses",rowId,{
     provider:PROVIDER,endpoint:path,params:JSON.stringify({matchId,season:SEASON,status}),
@@ -422,6 +414,7 @@ function periodName(item) {
   return "provider-period-unspecified";
 }
 async function recordEndpointAvailability(match,target,endpointKey,issueType,details) {
+  if (TARGET_TABLE !== "data_quality_issues") return;
   const issueId=hashId("endpoint-quality|"+match.data.providerId+"|"+endpointKey+"|"+issueType);
   await saveRow("data_quality_issues",issueId,{
     entityType:"match-endpoint",entityId:match.data.providerId,field:endpointKey,issueType,
@@ -859,9 +852,11 @@ function checkpointId(matchId,competitionKey,endpointKey) {
   return hashId(CHECKPOINT_JOB+"|"+SEASON+"|"+competitionKey+"|"+matchId+"|"+endpointKey);
 }
 async function readCheckpoint(matchId,competitionKey,endpointKey) {
+  if (TARGET_TABLE !== "import_checkpoints") return null;
   return getRow("import_checkpoints",checkpointId(matchId,competitionKey,endpointKey));
 }
 async function writeCheckpoint(matchId,competitionKey,endpointKey,values={}) {
+  if (TARGET_TABLE !== "import_checkpoints") return;
   const id=checkpointId(matchId,competitionKey,endpointKey);
   const previous=await getRow("import_checkpoints",id);
   await saveRow("import_checkpoints",id,{
@@ -1058,15 +1053,15 @@ async function main() {
   monitor("startup","Checking credentials and required Appwrite tables.");
   if (!PITCH_KEY) throw new Error("Missing PITCHAPI_API_KEY.");
   if (!APPWRITE_API_KEY || !DATABASE_ID) throw new Error("Missing Appwrite server configuration.");
-  for (const table of ["competitions","seasons","teams","players","competition_teams","matches","match_events","match_lineups",
-    "team_match_stats","player_match_stats","shots","standings","raw_api_responses","import_runs","data_quality_issues","prediction_runs",
-    "team_season_stats","player_season_stats","match_period_stats","player_physical_stats","player_heatmap_cells",
-    "passing_networks","player_action_stats","match_advanced_metrics","live_match_snapshots","import_checkpoints","model_performance"]) {
-    await db.getTable({databaseId:DATABASE_ID,tableId:table});
+  // Validate only the selected destination and the existing matches source needed for enrichment.
+  await db.getTable({databaseId:DATABASE_ID,tableId:TARGET_TABLE});
+  if (TABLE_ENDPOINTS[TARGET_TABLE] || TARGET_TABLE==="standings" ||
+      TARGET_TABLE==="team_season_stats" || TARGET_TABLE==="player_season_stats") {
+    await db.getTable({databaseId:DATABASE_ID,tableId:"matches"});
   }
   await loadLedger();
   monitor("startup",WRITE_ENABLED?"Production write mode enabled.":"READ-ONLY DRY RUN: production data writes are disabled.");
-  console.log("Football Lab enrichment pipeline | "+SEASON+" | core records are read-only and never imported.");
+  console.log("Football Lab strict single-table importer | "+SEASON+" | selected destination: "+TARGET_TABLE);
   console.log("Mode: "+(WRITE_ENABLED?"PRODUCTION WRITE":"READ-ONLY DRY RUN"));
   console.log("Quota policy: 15,000/day provider limit; hard stop at "+HARD_DAILY_CAP+"; reserve "+SAFETY_RESERVE+".");
   console.log("UTC daily requests already reserved: "+ledger.reserved+
@@ -1098,20 +1093,8 @@ async function main() {
   monitor("reference_profiles","Synchronizing team and player profiles.");
   const referenceProfiles=TARGET_TABLE==="players" ? await syncReferenceProfiles() : {teams:0,players:0};
   monitor("reference_profiles","Reference profile stage finished.",referenceProfiles);
-  if (WRITE_ENABLED) {
-    const finishedAt=new Date().toISOString();
-    await saveRow("import_runs",hashId("integrated-pipeline|"+startedAt),{
-      jobName:"pitchapi-single-table-2026-27-"+TARGET_TABLE,status:errors?"partial":"success",
-      requestsUsed:runRequests,inserted,updated,skipped,errors,startedAt,finishedAt,
-      details:JSON.stringify({
-        season:SEASON,selectedTable:TARGET_TABLE,competitions:approved.map(x=>x.key),existingMatchesLoaded:fixtureResult.total,coreRecordsWritten:0,
-        enrichedEndpoints:enrichment?.enriched||0,pausedForBudget:enrichment?.skippedByBudget||0,
-        derivedStandingRows,referenceProfiles,
-        quotaDay:ledger.day,quotaReserved:ledger.reserved,quotaRemainingObserved:ledger.observedRemaining,
-        hardDailyCap:HARD_DAILY_CAP,safetyReserve:SAFETY_RESERVE
-      })
-    });
-  }
+  // Do not create an import_runs record as a side effect of another table's import.
+  // The selected table is the only Appwrite write destination.
   monitor("completed","Pipeline reached final reporting.",{fixturesValidated:fixtureResult.total,derivedStandingRows,referenceProfiles,enrichment:enrichment||{}});
   console.log(JSON.stringify({
     status:"success",mode:"production-write",selectedTable:TARGET_TABLE,season:SEASON,
