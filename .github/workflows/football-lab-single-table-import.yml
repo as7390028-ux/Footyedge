@@ -1,0 +1,94 @@
+name: Football Lab single-table PitchAPI importer
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_table:
+        description: "Choose exactly one Appwrite table to import"
+        required: true
+        type: choice
+        options:
+          - competitions
+          - seasons
+          - teams
+          - players
+          - competition_teams
+          - matches
+          - match_events
+          - match_lineups
+          - team_match_stats
+          - player_match_stats
+          - shots
+          - standings
+          - raw_api_responses
+          - import_runs
+          - data_quality_issues
+          - prediction_runs
+          - team_season_stats
+          - player_season_stats
+          - match_period_stats
+          - player_physical_stats
+          - player_heatmap_cells
+          - passing_networks
+          - player_action_stats
+          - match_advanced_metrics
+          - live_match_snapshots
+          - import_checkpoints
+          - model_performance
+      confirm_production_import:
+        description: "Confirm production writes to the selected table only"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: football-lab-pitchapi-production-pipeline
+  cancel-in-progress: false
+
+jobs:
+  import-one-table:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Determine UTC quota-cache day
+        id: quota-day
+        run: echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+      - name: Restore daily PitchAPI quota ledger
+        uses: actions/cache/restore@v4
+        with:
+          path: .pitchapi-quota
+          key: pitchapi-quota-${{ steps.quota-day.outputs.day }}-${{ github.run_id }}
+          restore-keys: |
+            pitchapi-quota-${{ steps.quota-day.outputs.day }}-
+      - name: Install Appwrite SDK
+        run: npm install --no-save node-appwrite@^26.0.0
+      - name: Check importer syntax
+        run: node --check scripts/run-single-table-import.mjs
+      - name: Validate PitchAPI payload parsers
+        run: node --test scripts/pitchapi-payload-normalizers.test.mjs
+      - name: Run selected-table production importer
+        env:
+          TARGET_TABLE: ${{ inputs.target_table }}
+          CONFIRM_PRODUCTION_IMPORT: ${{ inputs.confirm_production_import }}
+          PITCHAPI_API_KEY: ${{ secrets.PITCHAPI_API_KEY }}
+          PITCHAPI_BASE_URL: https://api.pitchapi.dev/v1
+          APPWRITE_ENDPOINT: ${{ vars.APPWRITE_ENDPOINT }}
+          APPWRITE_PROJECT_ID: ${{ vars.APPWRITE_PROJECT_ID }}
+          APPWRITE_DATABASE_ID: ${{ vars.APPWRITE_DATABASE_ID }}
+          APPWRITE_API_KEY: ${{ secrets.APPWRITE_API_KEY }}
+        run: node scripts/run-single-table-import.mjs
+      - name: Save daily PitchAPI quota ledger
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .pitchapi-quota
+          key: pitchapi-quota-${{ steps.quota-day.outputs.day }}-${{ github.run_id }}
