@@ -5,7 +5,7 @@ Football Lab is a private **team-based match prediction, fixtures and results** 
 ## Product boundary
 
 - No player profiles, statistics, comparison, scouting, recruitment, physical analytics, player heatmaps or player prediction features.
-- Keep Match Centre lineups, events and shots. Provider player IDs are attribution/reference fields only.
+- Keep Match Centre lineups, events and shots. Provider player IDs are attribution fields only; lineup names are stored directly on lineup rows when supplied.
 - The `players` table is a minimal optional display-name lookup for lineup/event attribution. It must not contain scouting or performance fields and must never power a player directory.
 - Match-period and advanced metrics are **team or match level only**.
 - Historical seasons must not be written to production. If historical model research is approved later, isolate it in a separate database/project.
@@ -19,7 +19,6 @@ Football Lab is a private **team-based match prediction, fixtures and results** 
 | `competitions` | Approved competition catalogue |
 | `seasons` | Active season metadata |
 | `teams` | Team identity |
-| `players` | Minimal Match Centre name references only |
 | `competition_teams` | Team membership |
 | `matches` | Fixtures, live state and results |
 | `standings` | Competition tables |
@@ -66,7 +65,7 @@ Do not provision or write to these legacy player-analytics tables:
 - `player_heatmap_cells`
 - `player_action_stats`
 
-The schema provisioner is additive and does not delete existing tables or rows. Before removing any legacy Appwrite table, export/backup it, verify that no active workflow or page depends on it, then delete it explicitly in Appwrite Console. Do not delete `players`, `match_lineups`, or player attribution fields in events/shots.
+The schema provisioner is additive and does not delete existing tables or rows. Before removing any legacy Appwrite table, export/backup it, verify that no active workflow or page depends on it, then delete it explicitly in Appwrite Console. Do not delete `match_lineups` or player attribution fields in events/shots.
 
 ## Indexes and uniqueness
 
