@@ -5,7 +5,6 @@ const APPROVED_ROLE_LABELS = new Set([
   "football-lab-owner",
   "football-lab-admin",
   "football-lab-analyst",
-  "football-lab-scout",
   "football-lab-viewer"
 ]);
 
