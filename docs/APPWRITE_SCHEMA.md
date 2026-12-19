@@ -6,7 +6,7 @@ Football Lab is a private **team-based match prediction, fixtures and results** 
 
 - No player profiles, statistics, comparison, scouting, recruitment, physical analytics, player heatmaps or player prediction features.
 - Keep Match Centre lineups, events and shots. Provider player IDs are attribution fields only; lineup names are stored directly on lineup rows when supplied.
-- The `players` table is a minimal optional display-name lookup for lineup/event attribution. It must not contain scouting or performance fields and must never power a player directory.
+- No standalone `players` table is used. Provider player IDs remain attribution fields, while lineup display names are stored directly on `match_lineups` rows when supplied.
 - Match-period and advanced metrics are **team or match level only**.
 - Historical seasons must not be written to production. If historical model research is approved later, isolate it in a separate database/project.
 
