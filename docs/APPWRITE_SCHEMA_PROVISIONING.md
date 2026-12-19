@@ -29,5 +29,5 @@ The prediction-only schema no longer provisions or writes to `players`, `player_
 
 1. Run the **Football Lab Appwrite full export** workflow and verify the exported backup.
 2. Run **Retire legacy player analytics tables** with `audit_only=true` to see which legacy tables exist.
-3. Only after verifying the backup, run with `audit_only=false` and `confirm_deletion=true`. The workflow requires the deletion and backup confirmations.
+3. Only after verifying the backup, run with `audit_only=false`, `confirm_backup_completed=true` and `confirm_deletion=true`. Both confirmations are required.
 4. The workflow never deletes `match_lineups`, `match_events` or `shots`; lineup names are stored on `match_lineups` rows where PitchAPI supplies them.
