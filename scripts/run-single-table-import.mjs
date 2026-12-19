@@ -232,10 +232,15 @@ async function loadLedger() {
       throw new Error("Cached PitchAPI quota ledger is invalid; refusing API calls.");
     }
   }
-  ledger = [databaseLedger,cachedLedger].filter(item=>item && item.day===day)
-    .sort((a,b)=>Number(b.reserved||0)-Number(a.reserved||0))[0] || {
-      day,reserved:0,quotaLimit:DAILY_LIMIT,observedRemaining:null,lastAttemptAt:null
-    };
+  const ledgers=[databaseLedger,cachedLedger].filter(item=>item && item.day===day);
+  const remainingValues=ledgers.map(item=>Number(item.observedRemaining)).filter(Number.isFinite);
+  ledger = {
+    day,
+    reserved:Math.max(0,...ledgers.map(item=>Number(item.reserved)||0)),
+    quotaLimit:Math.max(DAILY_LIMIT,...ledgers.map(item=>Number(item.quotaLimit)||0)),
+    observedRemaining:remainingValues.length?Math.min(...remainingValues):null,
+    lastAttemptAt:ledgers.map(item=>item.lastAttemptAt).filter(Boolean).sort().at(-1)||null
+  };
   if (ledger.day !== day) throw new Error("Quota ledger date mismatch; refusing API calls.");
 }
 async function persistLedger() {
@@ -777,6 +782,7 @@ async function syncSeasonAggregateTable() {
       if (row.teamId) group.teamId=row.teamId;
       group.records.push({
         matchId:row.matchId,period:row.period||"match",
+        ...(row.teamId?{teamId:row.teamId}:{}),
         ...(row.minutes!==undefined?{minutes:row.minutes}:{}),
         metrics:parseStoredMetrics(row.metrics),
         ...(row.sourceUpdatedAt?{sourceUpdatedAt:row.sourceUpdatedAt}:{})
@@ -892,6 +898,7 @@ async function enrichMatches(all) {
     const nearKickoff=Number.isFinite(kickoff) && kickoff>Date.now() && kickoff-Date.now()<=48*60*60*1000;
     const requiredKeys = TABLE_ENDPOINTS[TARGET_TABLE] || [];
     const selected = endpoints.filter(item => requiredKeys.includes(item.key) &&
+      (item.key!=="live-snapshot" || started) &&
       (finished || started || item.key==="match" || (nearKickoff && item.key==="lineups")));
     for (const endpoint of selected) {
       const path="/matches/"+encodeURIComponent(entry.match.data.providerId)+endpoint.path;
