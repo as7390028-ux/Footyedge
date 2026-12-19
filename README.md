@@ -1,23 +1,32 @@
 # Football Lab
 
-A private, invitation-only football intelligence platform for the **2026/27 season**. The interface uses a monochrome black-and-white visual system and is designed for desktop and mobile.
+A private, invitation-only football match prediction and results platform for the **2026/27 season**. The product focuses on upcoming fixtures, statistical match forecasts, live scores, completed results and prediction performance.
 
 ## Product modules
 
-- Command centre dashboard
-- Live centre, fixtures and results
+- Match prediction dashboard
+- Upcoming fixtures and live scores
+- Completed match results
 - Competition standings
-- Team analytics and player intelligence
-- Match centre: events, lineups, shot maps, xG/xGOT and team/player statistics
-- Player comparison and scouting
-- Team comparison and tactical analysis
-- Forecast Lab for educational statistical forecasts, including uncertainty and model explanations
-- Model performance and validation
+- Team form and team-level statistics
+- Match centre: events, starting lineups, substitutes, formations, shot maps, xG/xGOT and team match statistics
+- Statistical predictions: home/draw/away probabilities, expected goals, predicted scores and goal-market probability estimates
+- Prediction performance: accuracy, calibration, coverage and historical validation
 - Data quality, source freshness and ingestion monitoring
 - Private settings and access management
 - Match report exports: PDF, XLSX and CSV
 
-Modules must show an explicit unavailable/empty state until verified data exists. Never fabricate match scores, player metrics, model outputs, or provider availability.
+This is a statistical information platform, not a bookmaker. Predictions are estimates, not guarantees or betting instructions. Never fabricate match scores, predictions, model outputs or provider availability. Modules must show an explicit unavailable/empty state until verified data exists.
+
+## Explicitly out of scope
+
+- Player scouting, recruitment and shortlisting
+- Player comparison or player intelligence dashboards
+- Player profiles and standalone player statistics pages
+- Player performance, physical and heatmap analytics
+- Player-statistics API enrichment endpoints
+
+**Lineups are retained as match information.** Starting XI, substitutes, shirt numbers, positions and formations remain available in Match Centre. The player identity records needed to display lineup names and match-event/shot attribution may remain as supporting reference data; they are not a player analytics product.
 
 ## Production data allowlist
 
@@ -42,7 +51,7 @@ No other leagues or seasons may enter production. Historical data, if separately
 - Entire website is private, not just the admin area.
 - No public registration or self-service sign-up.
 - Only owner-invited accounts with approved roles can access private routes.
-- Roles: Owner, Administrator, Analyst, Scout, Viewer.
+- Roles: Owner, Administrator, Analyst, Viewer.
 - Authorization must be enforced server-side on every protected page and API.
 - Appwrite TablesDB permissions must deny public access.
 - Use server-only API keys; never expose secrets in client bundles.
@@ -67,6 +76,7 @@ No other leagues or seasons may enter production. Historical data, if separately
 - Support pagination, incremental sync, idempotent upserts, caching, bounded concurrency, retry/backoff and request-budget logging.
 - Respect provider rate limits and Retry-After headers.
 - Avoid repeated per-match requests when cached or bulk resources can be reused.
+- Keep the lineup endpoint enabled; do not enable player-statistics, player-halves, advanced-player or player-heatmap enrichment.
 
 ## Local setup
 
@@ -80,7 +90,7 @@ No other leagues or seasons may enter production. Historical data, if separately
 
 ## Current implementation status
 
-The current branch contains the redesigned monochrome dashboard shell and an initial invitation-only route gate. The dashboard intentionally shows **not connected / no verified data** states. Appwrite project setup, role provisioning, PitchAPI season mapping, production ingestion, export generation and full module implementations still require integration and verification. A committed file or a green-looking UI is not proof that live data or backend services are connected.
+The current branch contains a prediction-focused dashboard shell and an invitation-only route gate. The dashboard intentionally shows **not connected / no verified data** states. Appwrite project setup, role provisioning, PitchAPI season mapping, production ingestion, prediction model validation, export generation and full module implementations still require integration and verification. A committed file or a green-looking UI is not proof that live data or backend services are connected.
 
 ## Branch policy
 
