@@ -75,7 +75,7 @@ export function normalizeLineupSides(payload) {
         if (players.some(player => player.playerId === playerId)) continue;
         const shirtRaw = item.shirt_number ?? item.shirtNumber;
         const shirtNumber = typeof shirtRaw === "number" ? shirtRaw :
-          typeof shirtRaw === "string" && /^\\d+$/.test(shirtRaw) ? Number(shirtRaw) : undefined;
+          typeof shirtRaw === "string" && /^\d+$/.test(shirtRaw) ? Number(shirtRaw) : undefined;
         const positionRaw = item.position ?? item.position_name ?? item.position_id;
         players.push({
           playerId,
