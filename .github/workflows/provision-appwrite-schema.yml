@@ -3,8 +3,13 @@ name: Provision Appwrite TablesDB
 on:
   workflow_dispatch:
     inputs:
+      audit_only:
+        description: "Run a read-only audit of all expected tables, columns and indexes (recommended)"
+        required: true
+        type: boolean
+        default: true
       confirm_schema_provisioning:
-        description: "Explicitly authorize creation of missing Appwrite tables, columns and indexes"
+        description: "Authorize creation of missing tables, columns and indexes (ignored in audit-only mode)"
         required: true
         type: boolean
         default: false
@@ -38,4 +43,5 @@ jobs:
           APPWRITE_DATABASE_ID: ${{ vars.APPWRITE_DATABASE_ID }}
           APPWRITE_API_KEY: ${{ secrets.APPWRITE_API_KEY }}
           CONFIRM_APPWRITE_SCHEMA_PROVISION: ${{ inputs.confirm_schema_provisioning }}
+          APPWRITE_SCHEMA_AUDIT_ONLY: ${{ inputs.audit_only }}
         run: node scripts/provision-appwrite-schema.mjs
