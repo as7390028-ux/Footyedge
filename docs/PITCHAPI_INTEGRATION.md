@@ -96,3 +96,8 @@ Only internal season `2026/27` and the 11 allowlisted competition keys in `src/l
 ## Prediction-only product boundary
 
 The production importer must not call player profile, player statistics, player halves, advanced-player or player heatmap endpoints. Keep lineups, events and shots, including provider player IDs only as Match Centre attribution. Import and calculate team-level features for the prediction engine; never create player scouting or performance projections.
+
+
+## Team Pressure Index
+
+See [Team Pressure Index](./TEAM_PRESSURE_INDEX.md) for the derived team-level pressure methodology, candidate inputs, storage, live snapshot handling, data-quality requirements and prediction leakage safeguards. Pressure is not assumed to be a native PitchAPI metric; enable it only after validating actual endpoint payloads, definitions and coverage. Missing inputs remain missing, and pre-match forecasts may use only pressure aggregates from completed prior matches.
