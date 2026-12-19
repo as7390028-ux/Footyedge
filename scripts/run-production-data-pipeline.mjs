@@ -426,7 +426,10 @@ async function projectPayload(match,target,endpointKey,result) {
           const playerId=str(item.player?.id) || str(item.id);
           if (!playerId) continue;
           await saveRow("match_lineups",hashId(match.data.providerId+"|"+teamId+"|"+playerId),{
-            ...scope,teamId,playerId,isStarting,
+            ...scope,teamId,playerId,
+            ...(str(item.player?.name ?? item.player?.full_name ?? item.name ?? item.full_name)
+              ? {playerName:String(item.player?.name ?? item.player?.full_name ?? item.name ?? item.full_name).slice(0,255)} : {}),
+            isStarting,
             ...(Number.isInteger(item.shirt_number)?{shirtNumber:item.shirt_number}:{}),
             ...(str(item.position)?{position:item.position.slice(0,50)}:{}),
             ...(str(sheet.formation)?{formation:sheet.formation.slice(0,30)}:{}),
@@ -697,7 +700,7 @@ async function main() {
   monitor("startup","Checking credentials and required Appwrite tables.");
   if (!PITCH_KEY) throw new Error("Missing PITCHAPI_API_KEY.");
   if (!APPWRITE_API_KEY || !DATABASE_ID) throw new Error("Missing Appwrite server configuration.");
-  for (const table of ["competitions","seasons","teams","players","competition_teams","matches","match_events","match_lineups",
+  for (const table of ["competitions","seasons","teams","competition_teams","matches","match_events","match_lineups",
     "team_match_stats","shots","standings","raw_api_responses","import_runs","data_quality_issues","prediction_runs",
     "team_season_stats","match_period_stats",
     "passing_networks","match_advanced_metrics","live_match_snapshots","import_checkpoints","model_performance"]) {
