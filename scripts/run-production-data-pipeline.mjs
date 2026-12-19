@@ -1,6 +1,6 @@
 import { readFileSync, appendFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { Client, TablesDB } from "node-appwrite";
+import { Client, Query, TablesDB } from "node-appwrite";
 
 // Strip accidental leading backslashes from GitHub Actions variables before use.
 const envValue = name => String(process.env[name] ?? "").trim().replace(/^\\+/, "");
@@ -447,159 +447,47 @@ async function projectPayload(match,target,endpointKey,result) {
   }
 }
 async function syncFixtures() {
-  monitor("fixture_validation","Loading fixtures for the approved 2026/27 competitions.");
-  const catalogue=unwrap(await pitchGet("/leagues"),"leagues");
-  const mappings=approved.map(target=>({target,league:findLeague(catalogue,target)}));
+  monitor("existing_match_load","Loading already-imported 2026/27 match rows for enrichment only.");
   const all=[];
-  for (const {target,league} of mappings) {
-    monitor("fixture_validation","Fetching "+target.key+" fixtures.",{competition:target.key});
-    const body=await pitchGet("/leagues/"+encodeURIComponent(league.id)+
-      "/matches?season="+encodeURIComponent(PROVIDER_SEASON)+"&status=all");
-    const matches=unwrap(body,"matches");
-    const seen=new Set();
-    let normalized=matches.map(item=>normalizeMatch(item,target,league));
-    if (target.key==="saudi-pro-league") {
-      const obsoleteSaudiIds=new Set();
-      for (const [obsoleteId,officialDateTime] of Object.entries(SAUDI_RESCHEDULED_KICKOFFS)) {
-        const obsolete=normalized.find(row=>row.data.providerId===obsoleteId);
-        if (!obsolete || !normalize(obsolete.data.status).includes("postponed")) {
-          throw new Error("Saudi revised-calendar validation failed: expected postponed record missing for "+obsoleteId+".");
+  for (const target of approved) {
+    const rows=[];
+    let cursor=null;
+    while (true) {
+      const queries=[Query.equal("season",SEASON),Query.equal("competitionKey",target.key),Query.limit(100)];
+      if (cursor) queries.push(Query.cursorAfter(cursor));
+      const page=await db.listRows({databaseId:DATABASE_ID,tableId:"matches",queries});
+      const batch=Array.isArray(page.rows)?page.rows:[];
+      for (const row of batch) {
+        if (!str(row.providerId) || !str(row.homeTeamId) || !str(row.awayTeamId) ||
+            !str(row.kickoffAt) || !str(row.status)) {
+          throw new Error("Existing match row is missing required enrichment fields: "+(row.$id||"unknown"));
         }
-        const replacements=normalized.filter(row=>row.data.providerId!==obsoleteId &&
-          row.home.id===obsolete.home.id && row.away.id===obsolete.away.id);
-        if (replacements.length!==1) {
-          throw new Error("Saudi revised-calendar validation failed: expected exactly one replacement for "+obsoleteId+
-            ", found "+replacements.length+".");
-        }
-        const replacement=replacements[0];
-        const expectedDate=officialDateTime.slice(0,10);
-        const replacementDate=replacement.data.kickoffAt.slice(0,10);
-        if (normalize(replacement.data.status).includes("postponed") || replacementDate!==expectedDate) {
-          throw new Error("Saudi revised-calendar validation failed for "+obsoleteId+
-            ": replacement "+replacement.data.providerId+" does not match official date "+expectedDate+".");
-        }
-        obsoleteSaudiIds.add(obsoleteId);
-        console.log("EXCLUDED_OBSOLETE_POSTPONED_FIXTURE "+JSON.stringify({
-          providerMatchId:obsoleteId,
-          replacementProviderMatchId:replacement.data.providerId,
-          homeTeam:obsolete.home.name || obsolete.home.id,
-          awayTeam:obsolete.away.name || obsolete.away.id,
-          obsoleteStatus:obsolete.data.status,
-          replacementStatus:replacement.data.status,
-          officialRevisedDate:expectedDate,
-          replacementKickoffAt:replacement.data.kickoffAt
-        }));
-      }
-      if (obsoleteSaudiIds.size!==54) {
-        throw new Error("Saudi revised-calendar validation failed: expected 54 obsolete postponed rows, verified "+
-          obsoleteSaudiIds.size+".");
-      }
-      console.log("Saudi postponed-record reconciliation: verified "+obsoleteSaudiIds.size+
-        " obsolete rows against unique replacement fixtures; obsolete rows excluded from canonical import.");
-    }
-    const blockedIds=FIXTURE_EXCLUSIONS.competitions[target.key] || [];
-    if (blockedIds.length) {
-      const blockedSet=new Set(blockedIds);
-      const presentBlocked=normalized.filter(row=>blockedSet.has(row.data.providerId));
-      if (presentBlocked.length!==blockedSet.size) {
-        const presentIds=new Set(presentBlocked.map(row=>row.data.providerId));
-        const missing=blockedIds.filter(id=>!presentIds.has(id));
-        throw new Error("Domestic exclusion registry mismatch for "+target.key+": expected "+blockedSet.size+
-          " blocked IDs, found "+presentBlocked.length+"; missing="+missing.join(", "));
-      }
-      normalized=normalized.filter(row=>!blockedSet.has(row.data.providerId));
-      console.log("EXCLUDED_VERIFIED_DOMESTIC_FIXTURES "+JSON.stringify({competition:target.key,count:presentBlocked.length,providerMatchIds:blockedIds}));
-    }
-    const expectedFormat=EXPECTED_DOMESTIC_FORMATS[target.key];
-    if (expectedFormat) {
-      const clubIds=new Set(normalized.flatMap(row=>[row.home.id,row.away.id]));
-      const directionalGroups=new Map();
-      const perTeamCounts=new Map();
-      for (const row of normalized) {
-        const key=row.home.id+" -> "+row.away.id;
-        if (!directionalGroups.has(key)) directionalGroups.set(key,[]);
-        directionalGroups.get(key).push({
-          providerMatchId:row.data.providerId,
-          home:row.home.name || row.home.id,
-          away:row.away.name || row.away.id,
-          kickoffAt:row.data.kickoffAt,
-          status:row.data.status
+        rows.push({
+          data:{
+            providerId:row.providerId,provider:row.provider||PROVIDER,competitionKey:target.key,season:SEASON,
+            homeTeamId:row.homeTeamId,awayTeamId:row.awayTeamId,kickoffAt:row.kickoffAt,status:row.status,
+            ...(Number.isInteger(row.homeScore)?{homeScore:row.homeScore}:{}),
+            ...(Number.isInteger(row.awayScore)?{awayScore:row.awayScore}:{})
+          },
+          home:{id:row.homeTeamId},away:{id:row.awayTeamId}
         });
-        for (const [team,side] of [[row.home,"home"],[row.away,"away"]]) {
-          if (!perTeamCounts.has(team.id)) perTeamCounts.set(team.id,{
-            teamId:team.id,teamName:team.name || team.id,home:0,away:0,total:0
-          });
-          const counts=perTeamCounts.get(team.id);
-          counts[side]++;
-          counts.total++;
-        }
       }
-      const repeatedDirectionalFixtures=[...directionalGroups.entries()]
-        .filter(([,rows])=>rows.length>1)
-        .map(([pair,rows])=>({pair,count:rows.length,fixtures:rows}));
-      const expectedPerSide=expectedFormat.teams-1;
-      const invalidTeamCounts=[...perTeamCounts.values()]
-        .filter(row=>row.home!==expectedPerSide || row.away!==expectedPerSide || row.total!==expectedPerSide*2)
-        .sort((a,b)=>a.teamName.localeCompare(b.teamName));
-      console.log(target.key+" provider format check: "+clubIds.size+" clubs, "+normalized.length+
-        " records, "+directionalGroups.size+" distinct home-away pairings, "+
-        repeatedDirectionalFixtures.length+" repeated directional pairings, "+
-        invalidTeamCounts.length+" clubs with invalid home/away counts; expected "+
-        expectedFormat.teams+" clubs, "+expectedFormat.matches+" fixtures and "+
-        expectedPerSide+" home plus "+expectedPerSide+" away per club.");
-      if (clubIds.size!==expectedFormat.teams || normalized.length!==expectedFormat.matches ||
-          directionalGroups.size!==expectedFormat.matches || repeatedDirectionalFixtures.length>0 ||
-          perTeamCounts.size!==expectedFormat.teams || invalidTeamCounts.length>0) {
-        console.error("DOMESTIC_FIXTURE_ANOMALIES "+JSON.stringify({
-          competition:target.key,
-          expectedTeams:expectedFormat.teams,
-          expectedFixtures:expectedFormat.matches,
-          expectedHomeAwayPerTeam:{home:expectedPerSide,away:expectedPerSide},
-          receivedTeams:clubIds.size,
-          receivedRecords:normalized.length,
-          distinctDirectionalPairings:directionalGroups.size,
-          repeatedDirectionalFixtures,
-          invalidTeamCounts
-        }));
-        throw new Error("Competition fixture data anomaly for "+target.key+
-          ". Refusing to import until every club has the official home-away fixture balance.");
-      }
+      if (batch.length<100) break;
+      cursor=batch[batch.length-1].$id;
+      if (!cursor) throw new Error("Appwrite match pagination returned a full page without a row cursor.");
     }
-    const postponed=normalized.filter(row=>normalize(row.data.status).includes("postponed"));
-    const rows=normalized.filter(row=>!normalize(row.data.status).includes("postponed"));
-    for (const row of rows) {
-      teamIdsToFetch.add(row.home.id); teamIdsToFetch.add(row.away.id);
-      if (seen.has(row.data.providerId)) throw new Error("Duplicate fixture ID in "+target.key);
-      seen.add(row.data.providerId);
-    }
-    console.log(target.key+": excluded "+postponed.length+" genuinely postponed fixture(s) from production sync.");
-    for (const item of postponed) {
-      console.log("POSTPONED_FIXTURE "+JSON.stringify({
-        competition:target.key,
-        providerMatchId:item.data.providerId,
-        homeTeam:item.home.name || item.home.id,
-        awayTeam:item.away.name || item.away.id,
-        kickoffAt:item.data.kickoffAt,
-        status:item.data.status
-      }));
-    }
-    all.push({target,league,rows,postponedCount:postponed.length});
+    all.push({target,rows,postponedCount:0});
+    monitor("existing_match_load","Loaded existing matches for "+target.key+".",{competition:target.key,existingMatchesLoaded:rows.length});
   }
   const total=all.reduce((n,item)=>n+item.rows.length,0);
   totalMatches=total;
-  console.log("Validated "+total+" fixtures across "+all.length+" approved competitions.");
-  monitor("fixture_validation","Validated "+total+" fixtures across "+all.length+" approved competitions.",{fixturesValidated:total,competitionsValidated:all.length});
-  console.log("Competition counts (postponed excluded): "+all.map(x=>x.target.key+"="+x.rows.length).join(", "));
-  console.log("Postponed fixtures excluded: "+all.reduce((n,item)=>n+item.postponedCount,0));
-  // Core reference/fixture records are already imported and maintained separately.
-  // This pipeline must not rewrite seasons, competitions, teams, memberships, or matches.
-  monitor("database_sync","Skipped core records: competitions, teams, memberships and matches are already imported.",{
-    fixturesValidated:total,coreRecordsWritten:0,coreImportSkipped:true
+  monitor("existing_match_load","Loaded "+total+" existing match rows. No competitions, teams, memberships or match records will be fetched or written.",{
+    existingMatchesLoaded:total,coreRecordsWritten:0,coreImportSkipped:true
   });
   return {all,total};
 }
 async function enrichMatches(all) {
-  monitor("match_enrichment","Starting match endpoint enrichment.");
+  monitor("match_enrichment","Starting enrichment of existing Appwrite match rows only.");
   if (!WRITE_ENABLED) return;
   const matches=all.flatMap(item=>item.rows.map(row=>({target:item.target,match:row})));
   totalMatches=matches.length; completedMatches=0;
@@ -755,18 +643,20 @@ async function main() {
   if (!PITCH_KEY) throw new Error("Missing PITCHAPI_API_KEY.");
   if (!APPWRITE_API_KEY || !DATABASE_ID) throw new Error("Missing Appwrite server configuration.");
   for (const table of ["competitions","seasons","teams","players","competition_teams","matches","match_events","match_lineups",
-    "team_match_stats","player_match_stats","shots","standings","raw_api_responses","import_runs"]) {
+    "team_match_stats","player_match_stats","shots","standings","raw_api_responses","import_runs","data_quality_issues","prediction_runs",
+    "team_season_stats","player_season_stats","match_period_stats","player_physical_stats","player_heatmap_cells",
+    "passing_networks","player_action_stats","match_advanced_metrics","live_match_snapshots","import_checkpoints","model_performance"]) {
     await db.getTable({databaseId:DATABASE_ID,tableId:table});
   }
   await loadLedger();
   monitor("startup",WRITE_ENABLED?"Production write mode enabled.":"READ-ONLY DRY RUN: production data writes are disabled.");
-  console.log("Football Lab integrated data pipeline | "+SEASON);
+  console.log("Football Lab enrichment pipeline | "+SEASON+" | core records are read-only and never imported.");
   console.log("Mode: "+(WRITE_ENABLED?"PRODUCTION WRITE":"READ-ONLY DRY RUN"));
   console.log("Quota policy: 15,000/day provider limit; hard stop at "+HARD_DAILY_CAP+"; reserve "+SAFETY_RESERVE+".");
   console.log("UTC daily requests already reserved: "+ledger.reserved+
     (ledger.observedRemaining===null?"":"; provider remaining: "+ledger.observedRemaining));
   const fixtureResult=await syncFixtures();
-  monitor("database_sync",WRITE_ENABLED?"Core competitions, teams and matches already exist; their writes are disabled.":"Dry run: production data writes are disabled.",{fixturesValidated:fixtureResult.total,coreRecordsWritten:0});
+  monitor("database_sync",WRITE_ENABLED?"Core competition, team, membership and match imports are disabled; existing match rows are enrichment inputs only.":"Dry run: production data writes are disabled.",{existingMatchesLoaded:fixtureResult.total,coreRecordsWritten:0,coreImportSkipped:true});
   const derivedStandingRows=await buildDerivedStandings(fixtureResult.all);
   monitor("standings","Standings calculation stage finished.",{derivedStandingRows});
   const enrichment=await enrichMatches(fixtureResult.all);
@@ -780,7 +670,7 @@ async function main() {
       jobName:"pitchapi-integrated-2026-27",status:errors?"partial":"success",
       requestsUsed:runRequests,inserted,updated,skipped,errors,startedAt,finishedAt,
       details:JSON.stringify({
-        season:SEASON,competitions:approved.map(x=>x.key),fixtures:fixtureResult.total,
+        season:SEASON,competitions:approved.map(x=>x.key),existingMatchesLoaded:fixtureResult.total,coreRecordsWritten:0,
         enrichedEndpoints:enrichment?.enriched||0,pausedForBudget:enrichment?.skippedByBudget||0,
         derivedStandingRows,referenceProfiles,
         quotaDay:ledger.day,quotaReserved:ledger.reserved,quotaRemainingObserved:ledger.observedRemaining,
@@ -791,7 +681,7 @@ async function main() {
   monitor("completed","Pipeline reached final reporting.",{fixturesValidated:fixtureResult.total,derivedStandingRows,referenceProfiles,enrichment:enrichment||{}});
   console.log(JSON.stringify({
     status:"success",mode:WRITE_ENABLED?"write":"dry-run",season:SEASON,
-    fixtures:fixtureResult.total,requestsUsed:runRequests,quotaDay:ledger.day,
+    existingMatchesLoaded:fixtureResult.total,coreRecordsWritten:0,requestsUsed:runRequests,quotaDay:ledger.day,
     quotaReserved:ledger.reserved,providerRemaining:ledger.observedRemaining,
     hardDailyCap:HARD_DAILY_CAP,enrichment,derivedStandingRows,referenceProfiles,inserted,updated,skipped,errors
   },null,2));
