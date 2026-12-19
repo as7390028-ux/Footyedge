@@ -800,13 +800,13 @@ async function main() {
       ? process.env.GITHUB_SERVER_URL + "/" + process.env.GITHUB_REPOSITORY + "/actions/runs/" + process.env.GITHUB_RUN_ID
       : "";
     writeFileSync(process.env.GITHUB_STEP_SUMMARY,
-      "# Football Lab — PitchAPI import report\\n\\n" +
-      "- Run ID: " + (process.env.GITHUB_RUN_ID || "unknown") + "\\n" +
-      "- Started: " + startedAt + "\\n" +
-      "- Season: " + SEASON + "\\n" +
-      "- Mode: " + (WRITE_ENABLED ? "PRODUCTION WRITE" : "READ-ONLY DRY RUN") + "\\n" +
-      (runUrl ? "- [Open live workflow logs](" + runUrl + ")\\n" : "") +
-      "\\n## Live progress\\n");
+      "# Football Lab — PitchAPI import report\n\n" +
+      "- Run ID: " + (process.env.GITHUB_RUN_ID || "unknown") + "\n" +
+      "- Started: " + startedAt + "\n" +
+      "- Season: " + SEASON + "\n" +
+      "- Mode: " + (WRITE_ENABLED ? "PRODUCTION WRITE" : "READ-ONLY DRY RUN") + "\n" +
+      (runUrl ? "- [Open live workflow logs](" + runUrl + ")\n" : "") +
+      "\n## Live progress\n");
   }
   console.log("=== FOOTBALL LAB PIPELINE RUN " + (process.env.GITHUB_RUN_ID || "local") + " ===");
   console.log("Previous runs are retained separately; this run starts with a fresh summary.");
