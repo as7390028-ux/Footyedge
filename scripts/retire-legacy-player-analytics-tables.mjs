@@ -12,7 +12,8 @@ const retiredTables=[
   "player_season_stats",
   "player_physical_stats",
   "player_heatmap_cells",
-  "player_action_stats"
+  "player_action_stats",
+  "players"
 ];
 
 if(!apiKey) throw new Error("Missing APPWRITE_API_KEY.");
