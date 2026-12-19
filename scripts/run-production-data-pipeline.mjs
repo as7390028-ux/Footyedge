@@ -540,12 +540,12 @@ async function enrichMatches(all) {
       console.log("MATCH_ENDPOINT "+JSON.stringify({matchId:entry.match.data.providerId,competition:entry.target.key,endpoint:endpoint.key,matchProgress:completedMatches+"/"+matches.length}));
       const matchId=entry.match.data.providerId;
       const checkpoint=await readCheckpoint(matchId,entry.target.key,endpoint.key);
-      if (checkpoint?.fetchStatus==="complete" && checkpoint?.projectionStatus==="complete") {
+      const cache=await cachedPayload(entry.match,endpoint);
+      if (checkpoint?.projectionStatus==="complete" && cache) {
         skipped++;
         continue;
       }
       try {
-        const cache=await cachedPayload(entry.match,endpoint);
         let result;
         if (cache) {
           result=cache.body;
