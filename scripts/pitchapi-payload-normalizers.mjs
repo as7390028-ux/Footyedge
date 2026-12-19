@@ -45,3 +45,55 @@ export function normalizeHeatmapCells(playerMap) {
     return [];
   });
 }
+
+
+/**
+ * PitchAPI lineup payload normalizer.
+ * Actual provider payload uses data.home/data.away, starters and subs,
+ * with player_id and string shirt_number fields.
+ */
+export function normalizeLineupSides(payload) {
+  const root = payload?.data?.data ?? payload?.data ?? payload;
+  if (!root || typeof root !== "object") return [];
+  const sides = [];
+  for (const side of ["home", "away"]) {
+    const sheet = root[side] ?? root[side + "_team"]?.lineup;
+    if (!sheet || typeof sheet !== "object") continue;
+    const players = [];
+    const groups = [
+      ["starters", true],
+      ["subs", false],
+      ["substitutes", false],
+      ["bench", false]
+    ];
+    for (const [group, isStarting] of groups) {
+      const list = Array.isArray(sheet[group]) ? sheet[group] : [];
+      for (const item of list) {
+        if (!item || typeof item !== "object") continue;
+        const playerId = item.player_id ?? item.player?.id ?? item.playerId ?? item.id;
+        if (typeof playerId !== "string" || !playerId.trim()) continue;
+        if (players.some(player => player.playerId === playerId)) continue;
+        const shirtRaw = item.shirt_number ?? item.shirtNumber;
+        const shirtNumber = typeof shirtRaw === "number" ? shirtRaw :
+          typeof shirtRaw === "string" && /^\\d+$/.test(shirtRaw) ? Number(shirtRaw) : undefined;
+        const positionRaw = item.position ?? item.position_name ?? item.position_id;
+        players.push({
+          playerId,
+          isStarting,
+          ...(Number.isInteger(shirtNumber) ? { shirtNumber } : {}),
+          ...(typeof positionRaw === "string" && positionRaw ? { position: positionRaw } :
+            Number.isFinite(positionRaw) ? { position: String(positionRaw) } : {}),
+          ...(typeof item.pitch_x === "number" && Number.isFinite(item.pitch_x) ? { x: item.pitch_x } : {}),
+          ...(typeof item.pitch_y === "number" && Number.isFinite(item.pitch_y) ? { y: item.pitch_y } : {})
+        });
+      }
+    }
+    sides.push({
+      side,
+      formation: typeof sheet.formation === "string" ? sheet.formation : undefined,
+      confirmed: sheet.confirmed === true,
+      players
+    });
+  }
+  return sides;
+}
