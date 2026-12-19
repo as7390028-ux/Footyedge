@@ -23,7 +23,7 @@ const MAX_RETRIES = 3;
 const TIMEOUT_MS = 25000;
 const WRITE_ENABLED = envValue("CONFIRM_PRODUCTION_IMPORT").toLowerCase() === "true";
 const TARGET_TABLE = envValue("TARGET_TABLE");
-const ALLOWED_TARGET_TABLES = new Set(["competitions","seasons","teams","players","competition_teams","matches","match_events","match_lineups","team_match_stats","player_match_stats","shots","standings","raw_api_responses","import_runs","data_quality_issues","prediction_runs","team_season_stats","player_season_stats","match_period_stats","player_physical_stats","player_heatmap_cells","passing_networks","player_action_stats","match_advanced_metrics","live_match_snapshots","import_checkpoints","model_performance"]);
+const ALLOWED_TARGET_TABLES = new Set(["competitions","seasons","teams","players","competition_teams","matches","match_events","match_lineups","team_match_stats","shots","standings","raw_api_responses","import_runs","data_quality_issues","prediction_runs","team_season_stats","match_period_stats","passing_networks","match_advanced_metrics","live_match_snapshots","import_checkpoints","model_performance"]);
 if (!ALLOWED_TARGET_TABLES.has(TARGET_TABLE)) {
   throw new Error("TARGET_TABLE must be exactly one of the 27 approved Appwrite table IDs.");
 }
@@ -31,20 +31,16 @@ const TABLE_ENDPOINTS = {
   match_events:["events"],
   match_lineups:["lineups"],
   team_match_stats:["team-stats"],
-  player_match_stats:["player-stats"],
   shots:["shots"],
   match_period_stats:["player-halves","team-stats"],
-  player_physical_stats:["advanced-players"],
-  player_heatmap_cells:["heatmaps"],
   passing_networks:["passing-network"],
-  player_action_stats:["advanced-players"],
-  match_advanced_metrics:["momentum","advanced-team","advanced-players","heatmaps"],
+  match_advanced_metrics:["momentum","advanced-team"],
   live_match_snapshots:["live-snapshot"],
-  players:["events","shots","lineups","player-stats","player-halves","advanced-players"],
-  raw_api_responses:["match","events","shots","lineups","team-stats","player-stats","player-halves","momentum","advanced-team","advanced-players","passing-network","heatmaps","live-snapshot"],
-  data_quality_issues:["match","events","shots","lineups","team-stats","player-stats","player-halves","momentum","advanced-team","advanced-players","passing-network","heatmaps","live-snapshot"],
-  import_checkpoints:["match","events","shots","lineups","team-stats","player-stats","player-halves","momentum","advanced-team","advanced-players","passing-network","heatmaps","live-snapshot"],
-  import_runs:["match","events","shots","lineups","team-stats","player-stats","player-halves","momentum","advanced-team","advanced-players","passing-network","heatmaps","live-snapshot"]
+  players:["events","shots","lineups"],
+  raw_api_responses:["match","events","shots","lineups","team-stats","momentum","advanced-team","passing-network","live-snapshot"],
+  data_quality_issues:["match","events","shots","lineups","team-stats","momentum","advanced-team","passing-network","live-snapshot"],
+  import_checkpoints:["match","events","shots","lineups","team-stats","momentum","advanced-team","passing-network","live-snapshot"],
+  import_runs:["match","events","shots","lineups","team-stats","momentum","advanced-team","passing-network","live-snapshot"]
 };
 const CORE_TABLES = new Set(["competitions","seasons","teams","competition_teams","matches"]);
 const MODEL_OWNED_TABLES = new Set(["prediction_runs","model_performance"]);
