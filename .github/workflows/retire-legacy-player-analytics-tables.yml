@@ -8,8 +8,13 @@ on:
         required: true
         type: boolean
         default: true
+      confirm_backup_completed:
+        description: "Confirm a full Appwrite export has been completed and verified"
+        required: true
+        type: boolean
+        default: false
       confirm_deletion:
-        description: "Confirm deletion only after a verified full Appwrite export"
+        description: "Confirm deletion of only the five retired analytics tables"
         required: true
         type: boolean
         default: false
@@ -40,5 +45,5 @@ jobs:
           APPWRITE_API_KEY: ${{ secrets.APPWRITE_API_KEY }}
           AUDIT_ONLY: ${{ inputs.audit_only }}
           CONFIRM_DELETE_LEGACY_PLAYER_TABLES: ${{ inputs.confirm_deletion }}
-          CONFIRM_BACKUP_COMPLETED: ${{ inputs.confirm_deletion }}
+          CONFIRM_BACKUP_COMPLETED: ${{ inputs.confirm_backup_completed }}
         run: node scripts/retire-legacy-player-analytics-tables.mjs
