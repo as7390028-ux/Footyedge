@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeTeamObjects, normalizeNetworkObjects, normalizeLineupSides } from "./pitchapi-payload-normalizers.mjs";
+import { normalizeTeamObjects, normalizeNetworkObjects, normalizeLineupSides, normalizeMatchStats } from "./pitchapi-payload-normalizers.mjs";
 
 test("advanced team response maps ordered home and away objects", () => {
   const result = normalizeTeamObjects({ data: [
@@ -33,4 +33,37 @@ test("lineup normalizer keeps supplied display names for Match Centre only", () 
   assert.equal(result[0].players[0].playerId, "p_123456");
   assert.equal(result[0].players[0].name, "Example Forward");
   assert.equal(result[0].confirmed, true);
+});
+
+
+test("match stats normalizer follows PitchAPI periods/groups/items contract", () => {
+  const result = normalizeMatchStats({ data: {
+    match_id: "m_example",
+    home_team: { id: "t_home", name: "Home" },
+    away_team: { id: "t_away", name: "Away" },
+    periods: [
+      { period: "Full Time", groups: [
+        { group_name: "Possession", items: [
+          { title: "Possession", key: "possession", home: "58%", away: "42%", format_type: "integerWithPercentage" },
+          { title: "Passes", key: "passes", home: "421", away: "307", format_type: "integer" }
+        ]}
+      ]},
+      { period: "First Half", groups: [
+        { group_name: "Possession", items: [
+          { title: "Possession", key: "possession", home: "61%", away: "39%", format_type: "integerWithPercentage" }
+        ]}
+      ]}
+    ]
+  }});
+
+  assert.equal(result.length, 2);
+  assert.equal(result[0].period, "Full Time");
+  assert.equal(result[0].homeTeamId, "t_home");
+  assert.equal(result[0].awayMetrics.Possession.possession.value, "42%");
+  assert.equal(result[0].homeMetrics.Possession.passes.formatType, "integer");
+  assert.equal(result[1].homeMetrics.Possession.possession.value, "61%");
+});
+
+test("match stats normalizer rejects an unexpected response shape instead of fabricating rows", () => {
+  assert.deepEqual(normalizeMatchStats({ data: { home: {}, away: {} } }), []);
 });
