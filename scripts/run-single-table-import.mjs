@@ -528,27 +528,21 @@ async function projectPayload(match,target,endpointKey,result) {
     }
   }
   if (endpointKey==="lineups") {
-    for (const side of ["home","away"]) {
-      const sheet=data?.[side];
-      if (!sheet || typeof sheet!=="object") continue;
-      const teamId=side==="home"?match.home.id:match.away.id;
+    const normalizedSides=normalizeLineupSides(result);
+    for (const lineup of normalizedSides) {
+      const teamId=lineup.side==="home"?match.home.id:match.away.id;
       teamIdsToFetch.add(teamId);
-      const groups=[["starters",true],["substitutes",false],["bench",false]];
-      for (const [group,isStarting] of groups) {
-        for (const item of (Array.isArray(sheet[group])?sheet[group]:[])) {
-          const playerId=str(item.player?.id) || str(item.id);
-          if (!playerId) continue;
-          playerIdsToFetch.add(playerId);
-          await saveRow("match_lineups",hashId(match.data.providerId+"|"+teamId+"|"+playerId),{
-            ...scope,teamId,playerId,isStarting,
-            ...(Number.isInteger(item.shirt_number)?{shirtNumber:item.shirt_number}:{}),
-            ...(str(item.position)?{position:item.position.slice(0,50)}:{}),
-            ...(str(sheet.formation)?{formation:sheet.formation.slice(0,30)}:{}),
-            lineupStatus:sheet.confirmed===true?"confirmed":"predicted",
-            ...(num(item.pitch_x)!==undefined?{x:item.pitch_x}:{}),
-            ...(num(item.pitch_y)!==undefined?{y:item.pitch_y}:{})
-          });
-        }
+      for (const player of lineup.players) {
+        playerIdsToFetch.add(player.playerId);
+        await saveRow("match_lineups",hashId(match.data.providerId+"|"+teamId+"|"+player.playerId),{
+          ...scope,teamId,playerId:player.playerId,isStarting:player.isStarting,
+          ...(player.shirtNumber!==undefined?{shirtNumber:player.shirtNumber}:{}),
+          ...(player.position?{position:player.position.slice(0,50)}:{}),
+          ...(lineup.formation?{formation:lineup.formation.slice(0,30)}:{}),
+          lineupStatus:lineup.confirmed?"confirmed":"predicted",
+          ...(player.x!==undefined?{x:player.x}:{}),
+          ...(player.y!==undefined?{y:player.y}:{})
+        });
       }
     }
   }
