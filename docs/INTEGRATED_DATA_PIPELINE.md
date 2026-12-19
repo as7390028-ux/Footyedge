@@ -91,7 +91,7 @@ The schema-provisioning script is guarded by `CONFIRM_APPWRITE_SCHEMA_PROVISION=
 
 ## One-table-at-a-time importer
 
-Use **Football Lab single-table PitchAPI importer** at `.github/workflows/football-lab-single-table-import.yml` when loading a single Appwrite table. Choose one exact table ID from the workflow dropdown and set `confirm_production_import=true`. Each run has a central write guard: every Appwrite create/update is rejected unless its destination is the selected table. Reads from other tables are allowed for joins, source records and validation. The importer does not provision, delete or truncate tables.
+Use **Football Lab single-table PitchAPI importer** at `.github/workflows/football-lab-single-table-import.yml` when loading a single Appwrite table. Choose one exact table ID from the workflow dropdown and set `confirm_production_import=true`. Strict mode validates only the selected destination plus the minimum required source table (currently `matches` for match enrichment). For a match-enrichment target, it reads only the existing 2026/27 match rows needed to identify fixtures, requests only the endpoint(s) mapped to the selected target, and writes only rows in that target. It does not read/write `import_checkpoints` or `raw_api_responses` as side effects for another target; progress/quota state is carried by the GitHub Actions cache. No other table is provisioned, deleted, truncated, or modified.
 
 Supported table routes:
 - `competitions` and `seasons`: verified 11-competition catalogue and the active 2026/27 season.
