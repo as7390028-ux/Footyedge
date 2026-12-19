@@ -6,7 +6,6 @@ export const ROLE_LABELS = {
   owner: "football-lab-owner",
   admin: "football-lab-admin",
   analyst: "football-lab-analyst",
-  scout: "football-lab-scout",
   viewer: "football-lab-viewer"
 } as const;
 
@@ -22,7 +21,6 @@ const TABLE_ENV: Record<string, string> = {
   match_events: "APPWRITE_TABLE_MATCH_EVENTS",
   match_lineups: "APPWRITE_TABLE_LINEUPS",
   team_match_stats: "APPWRITE_TABLE_TEAM_STATS",
-  player_match_stats: "APPWRITE_TABLE_PLAYER_STATS",
   shots: "APPWRITE_TABLE_SHOTS",
   standings: "APPWRITE_TABLE_STANDINGS",
   raw_api_responses: "APPWRITE_TABLE_RAW_RESPONSES",
@@ -30,12 +28,8 @@ const TABLE_ENV: Record<string, string> = {
   data_quality_issues: "APPWRITE_TABLE_DATA_QUALITY",
   prediction_runs: "APPWRITE_TABLE_PREDICTIONS",
   team_season_stats: "APPWRITE_TABLE_TEAM_SEASON_STATS",
-  player_season_stats: "APPWRITE_TABLE_PLAYER_SEASON_STATS",
   match_period_stats: "APPWRITE_TABLE_MATCH_PERIOD_STATS",
-  player_physical_stats: "APPWRITE_TABLE_PLAYER_PHYSICAL_STATS",
-  player_heatmap_cells: "APPWRITE_TABLE_PLAYER_HEATMAP_CELLS",
   passing_networks: "APPWRITE_TABLE_PASSING_NETWORKS",
-  player_action_stats: "APPWRITE_TABLE_PLAYER_ACTION_STATS",
   match_advanced_metrics: "APPWRITE_TABLE_MATCH_ADVANCED_METRICS",
   live_match_snapshots: "APPWRITE_TABLE_LIVE_MATCH_SNAPSHOTS",
   import_checkpoints: "APPWRITE_TABLE_IMPORT_CHECKPOINTS",
@@ -44,9 +38,8 @@ const TABLE_ENV: Record<string, string> = {
 
 const SCOPE_REQUIRED_TABLES = new Set([
   "competition_teams", "matches", "match_events", "match_lineups",
-  "team_match_stats", "player_match_stats", "shots", "standings", "prediction_runs",
-  "team_season_stats", "player_season_stats", "match_period_stats", "player_physical_stats",
-  "player_heatmap_cells", "passing_networks", "player_action_stats", "match_advanced_metrics", "live_match_snapshots"
+  "team_match_stats", "shots", "standings", "prediction_runs",
+  "team_season_stats", "match_period_stats", "passing_networks", "match_advanced_metrics", "live_match_snapshots"
 ]);
 
 const ADMIN_ONLY_TABLES = new Set(["raw_api_responses", "import_runs", "data_quality_issues", "import_checkpoints"]);
