@@ -51,8 +51,10 @@ export function normalizeLineupSides(payload) {
         const shirtNumber = typeof shirtRaw === "number" ? shirtRaw :
           typeof shirtRaw === "string" && /^\d+$/.test(shirtRaw) ? Number(shirtRaw) : undefined;
         const positionRaw = item.position ?? item.position_name ?? item.position_id;
+        const displayName = item.player?.name ?? item.player?.full_name ?? item.name ?? item.full_name;
         players.push({
           playerId,
+          ...(typeof displayName === "string" && displayName.trim() ? { name: displayName.trim().slice(0,255) } : {}),
           isStarting,
           ...(Number.isInteger(shirtNumber) ? { shirtNumber } : {}),
           ...(typeof positionRaw === "string" && positionRaw ? { position: positionRaw } :
