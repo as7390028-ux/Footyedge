@@ -1,4 +1,4 @@
-import { readFileSync, appendFileSync, writeFileSync } from "node:fs";
+import { readFileSync, appendFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { Client, Query, TablesDB } from "node-appwrite";
 import { normalizeTeamObjects, normalizeNetworkObjects, normalizeHeatmapCells } from "./pitchapi-payload-normalizers.mjs";
@@ -224,17 +224,32 @@ async function loadLedger() {
   const day = utcDay();
   ledgerRowId = hashId("pitchapi-quota-ledger|" + day);
   const row = await getRow("raw_api_responses",ledgerRowId);
-  ledger = row ? JSON.parse(row.response || "{}") : {
-    day, reserved:0, quotaLimit:DAILY_LIMIT, observedRemaining:null, lastAttemptAt:null
-  };
+  let databaseLedger = row ? JSON.parse(row.response || "{}") : null;
+  const cachePath = ".pitchapi-quota/ledger.json";
+  let cachedLedger = null;
+  if (existsSync(cachePath)) {
+    try { cachedLedger = JSON.parse(readFileSync(cachePath,"utf8")); } catch {
+      throw new Error("Cached PitchAPI quota ledger is invalid; refusing API calls.");
+    }
+  }
+  ledger = [databaseLedger,cachedLedger].filter(item=>item && item.day===day)
+    .sort((a,b)=>Number(b.reserved||0)-Number(a.reserved||0))[0] || {
+      day,reserved:0,quotaLimit:DAILY_LIMIT,observedRemaining:null,lastAttemptAt:null
+    };
   if (ledger.day !== day) throw new Error("Quota ledger date mismatch; refusing API calls.");
 }
 async function persistLedger() {
-  await saveRow("raw_api_responses",ledgerRowId,{
-    provider:PROVIDER,endpoint:"quota-ledger",params:JSON.stringify({utcDay:ledger.day}),
-    response:JSON.stringify(ledger),fetchedAt:new Date().toISOString(),
-    entityType:"quota-ledger",entityId:ledger.day,contentHash:hashId(JSON.stringify(ledger))
-  });
+  mkdirSync(".pitchapi-quota",{recursive:true});
+  writeFileSync(".pitchapi-quota/ledger.json",JSON.stringify(ledger));
+  // The cache file carries the daily ledger across one-table workflow runs.
+  // Appwrite is updated only when raw_api_responses is the selected table.
+  if (TARGET_TABLE === "raw_api_responses") {
+    await saveRow("raw_api_responses",ledgerRowId,{
+      provider:PROVIDER,endpoint:"quota-ledger",params:JSON.stringify({utcDay:ledger.day}),
+      response:JSON.stringify(ledger),fetchedAt:new Date().toISOString(),
+      entityType:"quota-ledger",entityId:ledger.day,contentHash:hashId(JSON.stringify(ledger))
+    });
+  }
 }
 async function reserveRequest() {
   // Dry runs still consume provider quota, so ledger reservations are always persisted.
