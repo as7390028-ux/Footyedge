@@ -331,8 +331,9 @@ function normalizeMatch(match,target,league) {
   return {data,home,away};
 }
 async function cachedPayload(match,endpoint) {
-  // Raw-response caching is intentionally disabled unless raw_api_responses is selected.
-  if (TARGET_TABLE !== "raw_api_responses") return null;
+  // Reproject an existing raw shot response into shots without another PitchAPI request.
+  // Other endpoint cache reads remain exclusive to the raw_api_responses target.
+  if (TARGET_TABLE !== "raw_api_responses" && !(TARGET_TABLE === "shots" && endpoint.key === "shots")) return null;
   const matchId=match.data.providerId;
   const rowId=hashId("pitchapi-cache|"+matchId+"|"+endpoint.key);
   const row=await getRow("raw_api_responses",rowId);
@@ -363,6 +364,33 @@ async function savePayload(matchId,endpoint,path,result,status) {
 function arrayAt(data,names) {
   for (const name of names) if (Array.isArray(data?.[name])) return data[name];
   return Array.isArray(data) ? data : [];
+}
+function shotItemsFromPayload(data) {
+  const root = data?.data ?? data;
+  const shots = [];
+  const seen = new Set();
+  const add = (items, period) => {
+    if (!Array.isArray(items)) return;
+    for (const item of items) {
+      if (!item || typeof item !== "object") continue;
+      const key = str(item.id) || hashId(JSON.stringify(item));
+      if (seen.has(key)) continue;
+      seen.add(key);
+      shots.push({item,period});
+    }
+  };
+  add(root?.shots, root?.period ?? root?.period_name);
+  if (Array.isArray(root?.periods)) {
+    for (const period of root.periods) {
+      if (Array.isArray(period)) add(period, undefined);
+      else add(period?.shots, period?.name ?? period?.period ?? period?.period_name ?? period?.type);
+    }
+  }
+  // Some provider versions wrap period payloads one level deeper.
+  if (!shots.length && Array.isArray(root?.halves)) {
+    for (const half of root.halves) add(half?.shots, half?.name ?? half?.period);
+  }
+  return shots;
 }
 function num(v) { return typeof v==="number" && Number.isFinite(v) ? v : undefined; }
 function str(v) { return typeof v==="string" && v.length ? v : undefined; }
@@ -444,7 +472,7 @@ async function projectPayload(match,target,endpointKey,result) {
     }
   }
   if (endpointKey==="shots") {
-    for (const item of arrayAt(data,["shots"])) {
+    for (const {item,period} of shotItemsFromPayload(data)) {
       if (str(item.team_id)) teamIdsToFetch.add(item.team_id);
       if (str(item.player?.id)) playerIdsToFetch.add(item.player.id);
       const shotId=str(item.id) || hashId(JSON.stringify(item));
@@ -901,8 +929,17 @@ async function enrichMatches(all) {
       const matchId=entry.match.data.providerId;
       const checkpoint=await readCheckpoint(matchId,entry.target.key,endpoint.key);
       const cache=await cachedPayload(entry.match,endpoint);
-      if (checkpoint?.projectionStatus==="complete" && cache) {
+      // Always reproject shots from the existing raw response: earlier checkpoints may
+      // have been marked complete even when the old top-level-only parser extracted zero rows.
+      if (TARGET_TABLE !== "shots" && checkpoint?.projectionStatus==="complete" && cache) {
         skipped++;
+        continue;
+      }
+      // A shots backfill is deliberately cache-only. Missing raw responses are skipped,
+      // never fetched from PitchAPI, so this recovery run consumes no provider quota.
+      if (TARGET_TABLE === "shots" && !cache) {
+        skipped++;
+        console.log("SHOT_RAW_CACHE_MISSING "+JSON.stringify({matchId:entry.match.data.providerId,competition:entry.target.key}));
         continue;
       }
       try {
