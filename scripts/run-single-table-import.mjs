@@ -1092,6 +1092,10 @@ async function main() {
   if (!APPWRITE_API_KEY || !DATABASE_ID) throw new Error("Missing Appwrite server configuration.");
   // Validate only the selected destination and the existing matches source needed for enrichment.
   await db.getTable({databaseId:DATABASE_ID,tableId:TARGET_TABLE});
+  if (TARGET_TABLE==="shots") {
+    // Shots recovery reads previously stored provider responses; it never calls PitchAPI.
+    await db.getTable({databaseId:DATABASE_ID,tableId:"raw_api_responses"});
+  }
   if (TABLE_ENDPOINTS[TARGET_TABLE] || TARGET_TABLE==="standings" ||
       TARGET_TABLE==="team_season_stats" || TARGET_TABLE==="player_season_stats") {
     await db.getTable({databaseId:DATABASE_ID,tableId:"matches"});
