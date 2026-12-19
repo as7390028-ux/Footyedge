@@ -33,8 +33,8 @@ Football Lab is a private **team-based match prediction, fixtures and results** 
 | `team_season_stats` | Derived 2026/27 team aggregates, recent form and model attack/defence strength inputs |
 | `match_period_stats` | Team-only first-half/second-half or provider-defined periods |
 | `passing_networks` | Team passing network |
-| `match_advanced_metrics` | Team- or match-level advanced metrics only |
-| `live_match_snapshots` | Timestamped live score and team/match state |
+| `match_advanced_metrics` | Team- or match-level advanced metrics, including derived pressure-index outputs |
+| `live_match_snapshots` | Timestamped live score, team/match state and pressure trends |
 
 ### Prediction engine
 
