@@ -51,15 +51,11 @@ After catalogue and season mapping are verified, the importer can retrieve the d
 - `GET /v1/matches/{id}/shots`
 - `GET /v1/matches/{id}/lineups`
 - `GET /v1/matches/{id}/events`
-- `GET /v1/matches/{id}/players`
-- `GET /v1/matches/{id}/players/halves`
 - `GET /v1/matches/{id}/momentum`
 - `GET /v1/matches/{id}/advanced`
-- `GET /v1/matches/{id}/advanced/players`
 - `GET /v1/matches/{id}/advanced/network`
-- `GET /v1/matches/{id}/heatmaps`
 
-Treat optional or unavailable metrics as missing/null, never as zero. Preserve lineup confirmation status. Shots and events are separate resources. Advanced analytics may return `404 ANALYTICS_UNAVAILABLE`; that means the match exists but the metric is unavailable. Player half statistics may return `404 HALVES_UNAVAILABLE`. Respect `429 Retry-After` and provider quota headers.
+Treat optional or unavailable metrics as missing/null, never as zero. Preserve lineup confirmation status. Shots and events are separate resources. Advanced analytics may return `404 ANALYTICS_UNAVAILABLE`; that means the match exists but the metric is unavailable. Lineups, events and shots may contain player IDs for Match Centre attribution; they do not enable player analytics. Respect `429 Retry-After` and provider quota headers.
 
 ## Production data guard
 Only the approved 11 competitions and internal season `2026/27` may enter the production Appwrite database. Resolve provider IDs and season strings from the live catalogue; validate competition and season again immediately before every Appwrite write. Historical data must not be imported into production.
@@ -95,3 +91,8 @@ The fixture preview does not fetch per-match stats, shots, events or lineups. Th
 ## Production scope
 
 Only internal season `2026/27` and the 11 allowlisted competition keys in `src/lib/competitions.ts` are permitted. Never import other competitions or seasons into production.
+
+
+## Prediction-only product boundary
+
+The production importer must not call player profile, player statistics, player halves, advanced-player or player heatmap endpoints. Keep lineups, events and shots, including provider player IDs only as Match Centre attribution. Import and calculate team-level features for the prediction engine; never create player scouting or performance projections.
