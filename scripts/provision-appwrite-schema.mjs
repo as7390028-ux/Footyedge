@@ -1,6 +1,7 @@
 import { Client, TablesDB, Query } from "node-appwrite";
 
-if (process.env.CONFIRM_APPWRITE_SCHEMA_PROVISION !== "true") {
+const auditOnly = process.env.APPWRITE_SCHEMA_AUDIT_ONLY === "true";
+if (!auditOnly && process.env.CONFIRM_APPWRITE_SCHEMA_PROVISION !== "true") {
   throw new Error("Schema provisioning is disabled. Set CONFIRM_APPWRITE_SCHEMA_PROVISION=true only after explicit approval.");
 }
 
@@ -104,8 +105,48 @@ const database = await db.get({ databaseId });
 console.log("Connected to Appwrite database:", database.name, "(" + database.$id + ")");
 const tableList = await listAll((queries) => db.listTables({ databaseId, queries }));
 let createdTables = 0, createdColumns = 0, createdIndexes = 0;
+const audit = { missingTables: [], missingColumns: [], columnTypeMismatches: [], missingIndexes: [], indexMismatches: [] };
 for (const spec of schema) {
   const existing = tableList.tables.find(item => item.$id === spec.id);
+  if (auditOnly) {
+    if (!existing) {
+      audit.missingTables.push(spec.id);
+      console.log("MISSING TABLE:", spec.id);
+      continue;
+    }
+    const columnList = await listAll((queries) => db.listColumns({ databaseId, tableId: spec.id, queries }));
+    const columnsByKey = new Map(columnList.columns.map(item => [item.key, item]));
+    for (const expected of spec.columns) {
+      const actual = columnsByKey.get(expected.key);
+      if (!actual) {
+        audit.missingColumns.push(spec.id + "." + expected.key);
+        console.log("MISSING COLUMN:", spec.id + "." + expected.key, "expected type:", expected.type);
+        continue;
+      }
+      const actualType = actual.type === "double" ? "float" : actual.type;
+      if (actualType !== expected.type) {
+        audit.columnTypeMismatches.push({ table: spec.id, column: expected.key, actual: actual.type, expected: expected.type });
+        console.log("COLUMN TYPE MISMATCH:", spec.id + "." + expected.key, "actual:", actual.type, "expected:", expected.type);
+      }
+    }
+    const indexList = await listAll((queries) => db.listIndexes({ databaseId, tableId: spec.id, queries }));
+    const indexesByKey = new Map(indexList.indexes.map(item => [item.key, item]));
+    for (const [key, type, columns] of spec.indexes) {
+      const actual = indexesByKey.get(key);
+      if (!actual) {
+        audit.missingIndexes.push(spec.id + "." + key);
+        console.log("MISSING INDEX:", spec.id + "." + key);
+        continue;
+      }
+      const actualColumns = Array.isArray(actual.columns) ? actual.columns : [];
+      if (actual.type !== type || JSON.stringify(actualColumns) !== JSON.stringify(columns)) {
+        audit.indexMismatches.push({ table: spec.id, index: key, actualType: actual.type, expectedType: type, actualColumns, expectedColumns: columns });
+        console.log("INDEX MISMATCH:", spec.id + "." + key, JSON.stringify({ actualType: actual.type, expectedType: type, actualColumns, expectedColumns: columns }));
+      }
+    }
+    console.log("Audited existing table:", spec.id);
+    continue;
+  }
   if (existing) {
     // Existing production tables are immutable in this provisioning run:
     // do not add columns or indexes and do not alter their stored rows.
@@ -137,4 +178,9 @@ for (const spec of schema) {
     console.log("  Created index:", key);
   }
 }
-console.log(JSON.stringify({ status:"success", databaseId, tables: schema.length, createdTables, createdColumns, createdIndexes, permissions:"No table-level public permissions granted" }, null, 2));
+if (auditOnly) {
+  const issueCount = audit.missingTables.length + audit.missingColumns.length + audit.columnTypeMismatches.length + audit.missingIndexes.length + audit.indexMismatches.length;
+  console.log(JSON.stringify({ status: issueCount ? "audit_completed_with_issues" : "audit_passed", mode: "read-only", databaseId, expectedTables: schema.length, detectedTables: tableList.tables.length, ...audit }, null, 2));
+} else {
+  console.log(JSON.stringify({ status:"success", databaseId, tables: schema.length, createdTables, createdColumns, createdIndexes, permissions:"No table-level public permissions granted" }, null, 2));
+}
