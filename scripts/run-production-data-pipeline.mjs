@@ -591,35 +591,11 @@ async function syncFixtures() {
   monitor("fixture_validation","Validated "+total+" fixtures across "+all.length+" approved competitions.",{fixturesValidated:total,competitionsValidated:all.length});
   console.log("Competition counts (postponed excluded): "+all.map(x=>x.target.key+"="+x.rows.length).join(", "));
   console.log("Postponed fixtures excluded: "+all.reduce((n,item)=>n+item.postponedCount,0));
-  if (!WRITE_ENABLED) return {all,total};
-  await saveRow("seasons","season-2026-27",{seasonKey:SEASON,active:true});
-  const teamsSeen=new Set(), membershipsSeen=new Set();
-  for (const item of all) {
-    await saveRow("competitions",item.target.key,{
-      competitionKey:item.target.key,providerId:item.league.id,name:item.league.name,
-      ...(str(item.league.country)?{country:item.league.country}:{}),active:true
-    });
-    for (const match of item.rows) {
-      for (const team of [match.home,match.away]) {
-        if (!teamsSeen.has(team.id)) {
-          await saveRow("teams",team.id,{
-            providerId:team.id,provider:PROVIDER,
-            ...(str(team.name)?{name:team.name}:{}),...(str(team.shortName)?{shortName:team.shortName}:{}),
-            ...(str(team.country)?{country:team.country}:{}),...(str(team.logoUrl)?{logoUrl:team.logoUrl}:{})
-          });
-          teamsSeen.add(team.id);
-        }
-        const membership=item.target.key+"|"+team.id;
-        if (!membershipsSeen.has(membership)) {
-          await saveRow("competition_teams",hashId(membership+"|"+SEASON),{
-            competitionKey:item.target.key,season:SEASON,teamId:team.id,providerTeamId:team.id
-          });
-          membershipsSeen.add(membership);
-        }
-      }
-      await saveRow("matches",match.data.providerId,match.data);
-    }
-  }
+  // Core reference/fixture records are already imported and maintained separately.
+  // This pipeline must not rewrite seasons, competitions, teams, memberships, or matches.
+  monitor("database_sync","Skipped core records: competitions, teams, memberships and matches are already imported.",{
+    fixturesValidated:total,coreRecordsWritten:0,coreImportSkipped:true
+  });
   return {all,total};
 }
 async function enrichMatches(all) {
@@ -681,42 +657,7 @@ async function enrichMatches(all) {
 async function syncReferenceProfiles() {
   if (!WRITE_ENABLED) return {teams:0,players:0};
   let teams=0,players=0;
-  for (const teamId of teamIdsToFetch) {
-    const rowId=hashId("pitchapi-reference|team|"+teamId);
-    const cached=await getRow("raw_api_responses",rowId);
-    if (cached) { skipped++; continue; }
-    try {
-      const path="/teams/"+encodeURIComponent(teamId);
-      const result=await pitchGet(path);
-      const data=result?.data ?? result;
-      await saveRow("teams",teamId,{
-        providerId:teamId,provider:PROVIDER,
-        ...(str(data.name)?{name:data.name}:{}),
-        ...(str(data.short_name)?{shortName:data.short_name}:{}),
-        ...(str(data.country)?{country:data.country}:{}),
-        ...(str(data.image_url ?? data.image)?{logoUrl:data.image_url ?? data.image}:{}),
-        ...(str(data.stadium?.name ?? data.stadium)?{stadium:data.stadium?.name ?? data.stadium}:{})
-      });
-      await saveRow("raw_api_responses",rowId,{
-        provider:PROVIDER,endpoint:path,params:JSON.stringify({id:teamId}),
-        response:JSON.stringify(result),fetchedAt:new Date().toISOString(),
-        entityType:"reference-profile",entityId:teamId,contentHash:hashId(JSON.stringify(result))
-      });
-      teams++;
-    } catch (error) {
-      if (["RUN_BUDGET_REACHED","DAILY_SAFETY_CAP_REACHED","PROVIDER_DAILY_QUOTA_REACHED"].includes(error.message)) {
-        console.log("Reference-profile sync paused safely: "+error.message);
-        return {teams,players,paused:true};
-      }
-      if (error.code==="RESOURCE_NOT_FOUND") {
-        await saveRow("raw_api_responses",rowId,{
-          provider:PROVIDER,endpoint:"/teams/"+teamId,params:JSON.stringify({id:teamId}),
-          response:JSON.stringify({error:{code:error.code}}),fetchedAt:new Date().toISOString(),
-          entityType:"reference-profile",entityId:teamId,contentHash:hashId(error.code)
-        });
-      } else { errors++; console.error("Team profile failed for "+teamId+": "+error.message); }
-    }
-  }
+  // Team records are already imported; do not fetch or rewrite team profiles in this job.
   for (const playerId of playerIdsToFetch) {
     const rowId=hashId("pitchapi-reference|player|"+playerId);
     const cached=await getRow("raw_api_responses",rowId);
@@ -825,7 +766,7 @@ async function main() {
   console.log("UTC daily requests already reserved: "+ledger.reserved+
     (ledger.observedRemaining===null?"":"; provider remaining: "+ledger.observedRemaining));
   const fixtureResult=await syncFixtures();
-  monitor("database_sync",WRITE_ENABLED?"Fixture validation complete; writing core records.":"Dry run: core database writes skipped.",{fixturesValidated:fixtureResult.total});
+  monitor("database_sync",WRITE_ENABLED?"Core competitions, teams and matches already exist; their writes are disabled.":"Dry run: production data writes are disabled.",{fixturesValidated:fixtureResult.total,coreRecordsWritten:0});
   const derivedStandingRows=await buildDerivedStandings(fixtureResult.all);
   monitor("standings","Standings calculation stage finished.",{derivedStandingRows});
   const enrichment=await enrichMatches(fixtureResult.all);
