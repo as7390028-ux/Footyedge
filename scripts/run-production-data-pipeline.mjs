@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, appendFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { Client, TablesDB } from "node-appwrite";
 
@@ -139,6 +139,20 @@ const normalize = value => String(value ?? "").normalize("NFKD")
 let runRequests = 0, inserted = 0, updated = 0, skipped = 0, errors = 0;
 let ledgerRowId = "";
 let ledger = null;
+let currentStage = "initializing";
+let completedMatches = 0;
+let totalMatches = 0;
+function monitor(stage, message, details = {}) {
+  currentStage = stage;
+  const snapshot = {at:new Date().toISOString(),stage,message,requestsUsed:runRequests,runRequestLimit:RUN_CAP,
+    dailyReserved:ledger?.reserved ?? null,providerRemaining:ledger?.observedRemaining ?? null,
+    inserted,updated,skipped,errors,completedMatches,totalMatches,...details};
+  console.log("PIPELINE_MONITOR "+JSON.stringify(snapshot));
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    const pct=totalMatches?Math.floor(completedMatches/totalMatches*100):0;
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\n- **${stage}** — ${message} | Matches ${completedMatches}/${totalMatches} (${pct}%) | Requests ${runRequests}/${RUN_CAP} | Inserted ${inserted} | Updated ${updated} | Skipped ${skipped} | Errors ${errors}\n`);
+  }
+}
 const playerIdsToFetch = new Set();
 const teamIdsToFetch = new Set();
 
@@ -202,6 +216,7 @@ async function reserveRequest() {
   await persistLedger();
 }
 async function pitchGet(path) {
+  console.log("PITCHAPI_REQUEST_START "+JSON.stringify({path,requestsUsed:runRequests,runLimit:RUN_CAP,dailyReserved:ledger?.reserved??null}));
   let lastError;
   for (let attempt=0; attempt<=MAX_RETRIES; attempt++) {
     await reserveRequest();
@@ -221,7 +236,7 @@ async function pitchGet(path) {
       let body;
       try { body = raw ? JSON.parse(raw) : null; }
       catch { throw new Error("PitchAPI returned non-JSON for " + path + "."); }
-      if (response.ok) return body;
+      if (response.ok) { console.log("PITCHAPI_REQUEST_OK "+JSON.stringify({path,status:response.status,providerRemaining:ledger.observedRemaining})); return body; }
       const code = body?.error?.code || "UNKNOWN_ERROR";
       const error = new Error("PitchAPI HTTP " + response.status + " " + code + " at " + path);
       if (code === "DAILY_QUOTA_EXCEEDED") throw new Error("PROVIDER_DAILY_QUOTA_REACHED");
@@ -432,10 +447,12 @@ async function projectPayload(match,target,endpointKey,result) {
   }
 }
 async function syncFixtures() {
+  monitor("fixture_validation","Loading fixtures for the approved 2026/27 competitions.");
   const catalogue=unwrap(await pitchGet("/leagues"),"leagues");
   const mappings=approved.map(target=>({target,league:findLeague(catalogue,target)}));
   const all=[];
   for (const {target,league} of mappings) {
+    monitor("fixture_validation","Fetching "+target.key+" fixtures.",{competition:target.key});
     const body=await pitchGet("/leagues/"+encodeURIComponent(league.id)+
       "/matches?season="+encodeURIComponent(PROVIDER_SEASON)+"&status=all");
     const matches=unwrap(body,"matches");
@@ -569,7 +586,9 @@ async function syncFixtures() {
     all.push({target,league,rows,postponedCount:postponed.length});
   }
   const total=all.reduce((n,item)=>n+item.rows.length,0);
+  totalMatches=total;
   console.log("Validated "+total+" fixtures across "+all.length+" approved competitions.");
+  monitor("fixture_validation","Validated "+total+" fixtures across "+all.length+" approved competitions.",{fixturesValidated:total,competitionsValidated:all.length});
   console.log("Competition counts (postponed excluded): "+all.map(x=>x.target.key+"="+x.rows.length).join(", "));
   console.log("Postponed fixtures excluded: "+all.reduce((n,item)=>n+item.postponedCount,0));
   if (!WRITE_ENABLED) return {all,total};
@@ -604,8 +623,11 @@ async function syncFixtures() {
   return {all,total};
 }
 async function enrichMatches(all) {
+  monitor("match_enrichment","Starting match endpoint enrichment.");
   if (!WRITE_ENABLED) return;
   const matches=all.flatMap(item=>item.rows.map(row=>({target:item.target,match:row})));
+  totalMatches=matches.length; completedMatches=0;
+  monitor("match_enrichment","Prepared "+matches.length+" matches for enrichment.");
   matches.sort((a,b)=>{
     const ap=normalize(a.match.data.status).includes("finish")?0:1;
     const bp=normalize(b.match.data.status).includes("finish")?0:1;
@@ -614,6 +636,8 @@ async function enrichMatches(all) {
   });
   let enriched=0, skippedByBudget=0;
   for (const entry of matches) {
+    completedMatches++;
+    if (completedMatches===1 || completedMatches%25===0 || completedMatches===matches.length) monitor("match_enrichment","Processing match "+completedMatches+" of "+matches.length+".",{matchId:entry.match.data.providerId,competition:entry.target.key});
     const status=normalize(entry.match.data.status);
     const finished=["finished","played","ft","full time","after extra time","after penalties"].includes(status);
     const started=["started","live","in progress","in play","first half","second half","half time","halftime","extra time","penalties"].includes(status);
@@ -628,6 +652,7 @@ async function enrichMatches(all) {
           : endpoints.filter(item=>item.key==="match");
     for (const endpoint of selected) {
       const path="/matches/"+encodeURIComponent(entry.match.data.providerId)+endpoint.path;
+      console.log("MATCH_ENDPOINT "+JSON.stringify({matchId:entry.match.data.providerId,competition:entry.target.key,endpoint:endpoint.key,matchProgress:completedMatches+"/"+matches.length}));
       const cache=await cachedPayload(entry.match,endpoint);
       if (cache) { collectReferenceIds(entry.match,endpoint.key,cache.body); skipped++; continue; }
       try {
@@ -768,6 +793,7 @@ async function buildDerivedStandings(all) {
   return count;
 }
 async function main() {
+  monitor("startup","Checking credentials and required Appwrite tables.");
   if (!PITCH_KEY) throw new Error("Missing PITCHAPI_API_KEY.");
   if (!APPWRITE_API_KEY || !DATABASE_ID) throw new Error("Missing Appwrite server configuration.");
   for (const table of ["competitions","seasons","teams","players","competition_teams","matches","match_events","match_lineups",
@@ -775,15 +801,21 @@ async function main() {
     await db.getTable({databaseId:DATABASE_ID,tableId:table});
   }
   await loadLedger();
+  monitor("startup",WRITE_ENABLED?"Production write mode enabled.":"READ-ONLY DRY RUN: production data writes are disabled.");
   console.log("Football Lab integrated data pipeline | "+SEASON);
   console.log("Mode: "+(WRITE_ENABLED?"PRODUCTION WRITE":"READ-ONLY DRY RUN"));
   console.log("Quota policy: 15,000/day provider limit; hard stop at "+HARD_DAILY_CAP+"; reserve "+SAFETY_RESERVE+".");
   console.log("UTC daily requests already reserved: "+ledger.reserved+
     (ledger.observedRemaining===null?"":"; provider remaining: "+ledger.observedRemaining));
   const fixtureResult=await syncFixtures();
+  monitor("database_sync",WRITE_ENABLED?"Fixture validation complete; writing core records.":"Dry run: core database writes skipped.",{fixturesValidated:fixtureResult.total});
   const derivedStandingRows=await buildDerivedStandings(fixtureResult.all);
+  monitor("standings","Standings calculation stage finished.",{derivedStandingRows});
   const enrichment=await enrichMatches(fixtureResult.all);
+  monitor("match_enrichment","Match enrichment stage finished.",enrichment||{});
+  monitor("reference_profiles","Synchronizing team and player profiles.");
   const referenceProfiles=await syncReferenceProfiles();
+  monitor("reference_profiles","Reference profile stage finished.",referenceProfiles);
   if (WRITE_ENABLED) {
     const finishedAt=new Date().toISOString();
     await saveRow("import_runs",hashId("integrated-pipeline|"+startedAt),{
@@ -798,6 +830,7 @@ async function main() {
       })
     });
   }
+  monitor("completed","Pipeline reached final reporting.",{fixturesValidated:fixtureResult.total,derivedStandingRows,referenceProfiles,enrichment:enrichment||{}});
   console.log(JSON.stringify({
     status:"success",mode:WRITE_ENABLED?"write":"dry-run",season:SEASON,
     fixtures:fixtureResult.total,requestsUsed:runRequests,quotaDay:ledger.day,
@@ -806,6 +839,7 @@ async function main() {
   },null,2));
 }
 main().catch(error=>{
+  monitor("failed","Pipeline stopped: "+(error instanceof Error?error.message:"Unknown failure"),{error:error instanceof Error?error.stack:String(error)});
   console.error("PIPELINE STOPPED: "+(error instanceof Error?error.message:"Unknown failure"));
   process.exit(1);
 });
