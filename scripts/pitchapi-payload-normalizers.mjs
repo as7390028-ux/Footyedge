@@ -73,3 +73,53 @@ export function normalizeLineupSides(payload) {
   }
   return sides;
 }
+
+
+/**
+ * PitchAPI GET /matches/{id}/stats contract:
+ * data.periods[] -> { period, groups[] } -> { group_name, items[] }
+ * Each item has a stable key and string-valued home/away fields plus format_type.
+ * Keep the provider's display value and type intact; do not coerce percentages or
+ * distance strings into guessed numeric values.
+ */
+export function normalizeMatchStats(payload) {
+  const data = payload?.data?.data ?? payload?.data ?? payload;
+  if (!data || typeof data !== "object" || !Array.isArray(data.periods)) return [];
+
+  return data.periods.flatMap((period) => {
+    if (!period || typeof period !== "object" || typeof period.period !== "string" ||
+        !Array.isArray(period.groups)) return [];
+
+    const buildSideMetrics = (side) => {
+      const metrics = {};
+      for (const group of period.groups) {
+        if (!group || typeof group !== "object" || !Array.isArray(group.items)) continue;
+        const groupName = typeof group.group_name === "string" && group.group_name.trim()
+          ? group.group_name.trim() : "Other";
+        const values = {};
+        for (const item of group.items) {
+          if (!item || typeof item !== "object" || typeof item.key !== "string" || !item.key.trim()) continue;
+          if (typeof item[side] !== "string") continue;
+          values[item.key] = {
+            title: typeof item.title === "string" ? item.title : item.key,
+            value: item[side],
+            formatType: typeof item.format_type === "string" ? item.format_type : ""
+          };
+        }
+        if (Object.keys(values).length) metrics[groupName] = values;
+      }
+      return metrics;
+    };
+
+    const homeMetrics = buildSideMetrics("home");
+    const awayMetrics = buildSideMetrics("away");
+    if (!Object.keys(homeMetrics).length && !Object.keys(awayMetrics).length) return [];
+    return [{
+      period: period.period.trim(),
+      homeTeamId: data.home_team?.id,
+      awayTeamId: data.away_team?.id,
+      homeMetrics,
+      awayMetrics
+    }];
+  });
+}
