@@ -1,7 +1,7 @@
 import { readFileSync, appendFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { Client, Query, TablesDB } from "node-appwrite";
-import { normalizeTeamObjects, normalizeNetworkObjects, normalizeLineupSides } from "./pitchapi-payload-normalizers.mjs";
+import { normalizeTeamObjects, normalizeNetworkObjects, normalizeLineupSides, normalizeMatchStats } from "./pitchapi-payload-normalizers.mjs";
 
 // Strip accidental leading backslashes from GitHub Actions variables before use.
 const envValue = name => String(process.env[name] ?? "").trim().replace(/^\\+/, "");
