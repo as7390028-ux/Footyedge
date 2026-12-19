@@ -34,5 +34,5 @@ if(auditOnly){
     await db.deleteTable({databaseId,tableId});
     console.log("DELETED_LEGACY_PLAYER_TABLE "+tableId);
   }
-  console.log("Legacy player analytics table retirement completed. The minimal players reference table, match_lineups, match_events and shots were not touched.");
+  console.log("Legacy player analytics table retirement completed. The match_lineups, match_events and shots tables were not touched.");
 }
