@@ -105,14 +105,16 @@ console.log("Connected to Appwrite database:", database.name, "(" + database.$id
 const tableList = await listAll((queries) => db.listTables({ databaseId, queries }));
 let createdTables = 0, createdColumns = 0, createdIndexes = 0;
 for (const spec of schema) {
-  let table = tableList.tables.find(item => item.$id === spec.id);
-  if (!table) {
-    table = await db.createTable({ databaseId, tableId: spec.id, name: spec.name, permissions: [] });
-    createdTables++;
-    console.log("Created table:", spec.id);
-  } else {
-    console.log("Table exists:", spec.id);
+  const existing = tableList.tables.find(item => item.$id === spec.id);
+  if (existing) {
+    // Existing production tables are immutable in this provisioning run:
+    // do not add columns or indexes and do not alter their stored rows.
+    console.log("Preserved existing table without changes:", spec.id);
+    continue;
   }
+  await db.createTable({ databaseId, tableId: spec.id, name: spec.name, permissions: [] });
+  createdTables++;
+  console.log("Created missing table:", spec.id);
   await waitForAvailable(
     async () => db.getTable({ databaseId, tableId: spec.id }),
     "table " + spec.id
