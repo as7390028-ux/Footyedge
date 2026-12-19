@@ -40,7 +40,7 @@ const TABLE_ENV: Record<string, string> = {
 
 const SCOPE_REQUIRED_TABLES = new Set([
   "competition_teams", "matches", "match_events", "match_lineups",
-  "team_match_stats", "shots", "standings", "prediction_runs", "model_features", "team_strength_ratings",
+  "team_match_stats", "shots", "standings", "prediction_runs", "model_features", "team_strength_ratings", "model_performance",
   "team_season_stats", "match_period_stats", "passing_networks", "match_advanced_metrics", "live_match_snapshots"
 ]);
 
