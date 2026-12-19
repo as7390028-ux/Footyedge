@@ -10,13 +10,13 @@ A private, invitation-only football match prediction and results platform for th
 - Competition standings
 - Team form and team-level statistics
 - Match centre: events, starting lineups, substitutes, formations, shot maps, xG/xGOT and team match statistics
-- Statistical predictions: home/draw/away probabilities, expected goals, predicted scores and goal-market probability estimates
+- Statistical forecasts: home/draw/away probabilities, expected goals, predicted scores and goal-count probabilities
 - Prediction performance: accuracy, calibration, coverage and historical validation
 - Data quality, source freshness and ingestion monitoring
 - Private settings and access management
 - Match report exports: PDF, XLSX and CSV
 
-This is a statistical information platform, not a bookmaker. Predictions are estimates, not guarantees or betting instructions. Never fabricate match scores, predictions, model outputs or provider availability. Modules must show an explicit unavailable/empty state until verified data exists.
+This is a statistical football information platform. Forecasts are estimates, not guarantees or wagering recommendations. Never fabricate match scores, predictions, model outputs or provider availability. Modules must show an explicit unavailable/empty state until verified data exists.
 
 ## Explicitly out of scope
 
