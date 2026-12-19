@@ -47,7 +47,7 @@ const TABLE_ENDPOINTS = {
   import_runs:["match","events","shots","lineups","team-stats","player-stats","player-halves","momentum","advanced-team","advanced-players","passing-network","heatmaps","live-snapshot"]
 };
 const CORE_TABLES = new Set(["competitions","seasons","teams","competition_teams","matches"]);
-const MODEL_OWNED_TABLES = new Set(["prediction_runs","team_season_stats","player_season_stats","model_performance"]);
+const MODEL_OWNED_TABLES = new Set(["prediction_runs","model_performance"]);
 
 const startedAt = new Date().toISOString();
 
@@ -727,6 +727,87 @@ async function syncCoreTableFromCatalogue() {
   return {inserted:created,skipped:kept,fixturesRead,blockedCompetitions};
 }
 
+
+async function listAllScopedRows(tableId,competitionKey) {
+  const rows=[];
+  let cursor=null;
+  while (true) {
+    const queries=[Query.equal("season",SEASON),Query.equal("competitionKey",competitionKey),Query.limit(100)];
+    if (cursor) queries.push(Query.cursorAfter(cursor));
+    const page=await db.listRows({databaseId:DATABASE_ID,tableId,queries});
+    const batch=Array.isArray(page.rows)?page.rows:[];
+    rows.push(...batch);
+    if (batch.length<100) break;
+    cursor=batch[batch.length-1].$id;
+    if (!cursor) throw new Error("Appwrite pagination returned a full page without a cursor for "+tableId+".");
+  }
+  return rows;
+}
+function parseStoredMetrics(value) {
+  if (typeof value!=="string") return value ?? {};
+  try { return JSON.parse(value); } catch { return {raw:value}; }
+}
+async function saveSeasonAggregate(tableId,uniqueQueries,rowId,data) {
+  const existing=await listFirstRow(tableId,uniqueQueries);
+  if (existing) {
+    await db.updateRow({databaseId:DATABASE_ID,tableId,rowId:existing.$id,data});
+    updated++;
+  } else {
+    await saveRow(tableId,rowId,data);
+  }
+}
+async function syncSeasonAggregateTable() {
+  const sourceTable=TARGET_TABLE==="team_season_stats"?"team_match_stats":"player_match_stats";
+  const groups=new Map();
+  let sourceRows=0;
+  for (const target of approved) {
+    const rows=await listAllScopedRows(sourceTable,target.key);
+    sourceRows+=rows.length;
+    for (const row of rows) {
+      const entityId=TARGET_TABLE==="team_season_stats"?row.teamId:row.playerId;
+      if (!str(entityId)) continue;
+      const key=TARGET_TABLE==="team_season_stats"
+        ? target.key+"|"+entityId
+        : target.key+"|"+entityId;
+      if (!groups.has(key)) groups.set(key,{
+        competitionKey:target.key,season:SEASON,entityId,
+        teamId:row.teamId||null,records:[]
+      });
+      const group=groups.get(key);
+      if (row.teamId) group.teamId=row.teamId;
+      group.records.push({
+        matchId:row.matchId,period:row.period||"match",
+        ...(row.minutes!==undefined?{minutes:row.minutes}:{}),
+        metrics:parseStoredMetrics(row.metrics),
+        ...(row.sourceUpdatedAt?{sourceUpdatedAt:row.sourceUpdatedAt}:{})
+      });
+    }
+  }
+  for (const group of groups.values()) {
+    group.records.sort((a,b)=>String(a.matchId).localeCompare(String(b.matchId))||String(a.period).localeCompare(String(b.period)));
+    const metrics={
+      aggregation:"provider-record-bundle-v1",
+      note:"Original per-match provider metric values are preserved; no unsupported sum or average is inferred.",
+      matchRecordCount:group.records.length,
+      records:group.records
+    };
+    const data={
+      competitionKey:group.competitionKey,season:SEASON,
+      ...(TARGET_TABLE==="team_season_stats"?{teamId:group.entityId}:{playerId:group.entityId}),
+      ...(group.teamId?{teamId:group.teamId}:{}),
+      metrics:JSON.stringify(metrics),metricSource:PROVIDER,
+      metricVersion:"provider-record-bundle-v1",calculatedAt:new Date().toISOString()
+    };
+    const uniqueQueries=[
+      Query.equal("competitionKey",group.competitionKey),Query.equal("season",SEASON),
+      Query.equal(TARGET_TABLE==="team_season_stats"?"teamId":"playerId",group.entityId)
+    ];
+    await saveSeasonAggregate(TARGET_TABLE,uniqueQueries,
+      hashId(TARGET_TABLE+"|"+group.competitionKey+"|"+SEASON+"|"+group.entityId),data);
+  }
+  return {sourceTable,sourceRows,entitiesBuilt:groups.size};
+}
+
 async function syncFixtures() {
   monitor("existing_match_load","Loading already-imported 2026/27 match rows for enrichment only.");
   const all=[];
@@ -984,6 +1065,12 @@ async function main() {
   console.log("UTC daily requests already reserved: "+ledger.reserved+
     (ledger.observedRemaining===null?"":"; provider remaining: "+ledger.observedRemaining));
 
+  if (TARGET_TABLE==="team_season_stats" || TARGET_TABLE==="player_season_stats") {
+    if (!WRITE_ENABLED) throw new Error("Production confirmation is required; this importer does not run a dry-run import.");
+    const result=await syncSeasonAggregateTable();
+    console.log(JSON.stringify({status:"success",selectedTable:TARGET_TABLE,season:SEASON,...result,inserted,updated,skipped,errors},null,2));
+    return;
+  }
   if (CORE_TABLES.has(TARGET_TABLE)) {
     if (!WRITE_ENABLED) throw new Error("Production confirmation is required; this importer does not run a dry-run import.");
     const result=await syncCoreTableFromCatalogue();
