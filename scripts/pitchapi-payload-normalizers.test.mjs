@@ -31,3 +31,22 @@ test("heatmap ignores malformed cells rather than inventing coordinates", () => 
   const result = normalizeHeatmapCells({ grid: { cells: [[1, 2], ["x", 2, 3], {x:4,y:5,actions:6}] } });
   assert.deepEqual(result.map(({x,y,intensity}) => [x,y,intensity]), [[4,5,6]]);
 });
+
+
+test("lineup normalizer maps actual PitchAPI home/away starters and subs", async () => {
+  const { normalizeLineupSides } = await import("./pitchapi-payload-normalizers.mjs");
+  const result = normalizeLineupSides({ data: { data: {
+    home: { formation: "4-3-3", confirmed: true,
+      starters: [{ player_id: "p1", shirt_number: "9", position_id: 11, pitch_x: 0.2, pitch_y: 0.4 }],
+      subs: [{ player_id: "p2", shirt_number: "22" }] },
+    away: { formation: "3-5-2", confirmed: false,
+      starters: [{ player_id: "p3", shirt_number: "1" }], subs: [] }
+  } } });
+  assert.equal(result.length, 2);
+  assert.equal(result[0].players.length, 2);
+  assert.deepEqual(result[0].players[0], {
+    playerId: "p1", isStarting: true, shirtNumber: 9, position: "11", x: 0.2, y: 0.4
+  });
+  assert.equal(result[0].players[1].isStarting, false);
+  assert.equal(result[1].confirmed, false);
+});
