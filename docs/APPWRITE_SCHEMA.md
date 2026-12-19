@@ -66,6 +66,14 @@ Create query indexes for matches by season + competitionKey + kickoffAt, and all
 - API keys must never be sent to the browser.
 - Verify permissions with unauthenticated, ordinary-member, analyst and administrator test accounts before opening access.
 
+## Importer behavior
+
+The integrated PitchAPI job is an **enrichment-only** pipeline. It must not fetch or recreate the competition catalogue, team catalogue, competition memberships, or fixture lists. It reads the already-imported 2026/27 match rows from the `matches` table and uses those rows only as identifiers and context for match-level enrichment. It never creates or updates rows in `competitions`, `teams`, `competition_teams`, or `matches`.
+
+The pipeline requires the complete schema listed above before it runs. The schema provisioning workflow creates missing tables, columns and indexes only after its explicit confirmation input is enabled. The importer also uses `import_checkpoints` to record per-match/per-endpoint fetch and projection state so interrupted work can resume and cached raw payloads can be projected again.
+
+The 11 analytics tables are part of the provisioned schema. Their presence does not mean every table is populated by the current PitchAPI importer: tables are populated only when a supported endpoint has a mapped, validated projection. `model_performance` is reserved for Football Lab model evaluation, not fixture or match-data import.
+
 ## Metric provenance
 
 For every imported or calculated metric, preserve source/provider, sourceUpdatedAt, import timestamp, metric definition/version, and missing-data status where applicable. Never invent values. Keep provider metrics distinct from Football Lab calculated metrics.
