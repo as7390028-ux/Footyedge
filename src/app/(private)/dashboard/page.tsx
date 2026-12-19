@@ -4,8 +4,8 @@ import { useMemo, useState } from "react";
 import {
   Activity, ArrowUpRight, BarChart3, Bell, CalendarDays,
   ChevronDown, CircleHelp, Command, Filter, Flag, Gauge,
-  LayoutDashboard, LockKeyhole, Menu, Search, Settings2, ShieldCheck,
-  SlidersHorizontal, Sparkles, Target, Users, X
+  LayoutDashboard, LockKeyhole, Menu, Settings2, ShieldCheck,
+  Sparkles, Target, X
 } from "lucide-react";
 
 const navGroups = [
@@ -17,14 +17,12 @@ const navGroups = [
   ]},
   { label: "ANALYSIS", items: [
     { name: "Teams", icon: ShieldCheck },
-    { name: "Players", icon: Users },
     { name: "Match centre", icon: Target },
-    { name: "Player comparison", icon: SlidersHorizontal },
     { name: "Team analytics", icon: BarChart3 }
   ]},
   { label: "INTELLIGENCE", items: [
-    { name: "Scouting", icon: Search },
-    { name: "Forecast lab", icon: Gauge },
+    { name: "Predictions", icon: Gauge },
+    { name: "Prediction performance", icon: Activity },
     { name: "Model performance", icon: Activity },
     { name: "Data quality", icon: LockKeyhole }
   ]}
@@ -37,17 +35,14 @@ const competitions = [
 ];
 
 const descriptions: Record<string, string> = {
-  "Live centre": "Live match tracking and event timelines.",
+  "Live centre": "Live scores and match status.",
   "Fixtures & results": "Scheduled and completed 2026/27 fixtures.",
   "Competitions": "Standings and competition-level performance.",
-  "Teams": "Team profiles, form and season analytics.",
-  "Players": "Player profiles, performance and availability.",
-  "Match centre": "Shot maps, xG, events, lineups and match statistics.",
-  "Player comparison": "Compare player output across equivalent roles and minutes.",
-  "Team analytics": "Possession, pressing, chance creation and defensive metrics.",
-  "Scouting": "Search and shortlist players using transparent performance filters.",
-  "Forecast lab": "Educational statistical match forecasts with uncertainty and model explanations.",
-  "Model performance": "Calibration, accuracy, coverage and historical validation.",
+  "Teams": "Team form and season statistics used by match forecasts.",
+  "Match centre": "Match events, starting lineups, substitutes, formations, shots and team statistics.",
+  "Team analytics": "Team form, scoring, xG, chance creation and defensive metrics.",
+  "Predictions": "Statistical match outcome probabilities, expected goals and predicted scores.",
+  "Prediction performance": "Accuracy, calibration and historical validation of match forecasts.",
   "Data quality": "Provider freshness, missing fields and ingestion health."
 };
 
@@ -103,8 +98,8 @@ export default function DashboardPage() {
 
         <div className="content-wrap">
           <div className="page-heading">
-            <div><div className="eyebrow">FOOTBALL INTELLIGENCE PLATFORM <span>•</span> 2026/27</div><h1>{active === "Overview" ? "Command centre" : active}</h1><p>{active === "Overview" ? "A unified view of match activity, performance and data health." : descriptions[active] || "Manage your private Football Lab workspace."}</p></div>
-            <div className="heading-actions"><button className="secondary-button" onClick={() => setShowFilters(!showFilters)}><Filter size={15}/> Filters</button><button className="primary-button" onClick={() => setActive("Match centre")}><Command size={15}/> Open match centre</button></div>
+            <div><div className="eyebrow">FOOTBALL INTELLIGENCE PLATFORM <span>•</span> 2026/27</div><h1>{active === "Overview" ? "Command centre" : active}</h1><p>{active === "Overview" ? "Upcoming fixtures, statistical match predictions and verified results." : descriptions[active] || "Manage your private Football Lab workspace."}</p></div>
+            <div className="heading-actions"><button className="secondary-button" onClick={() => setShowFilters(!showFilters)}><Filter size={15}/> Filters</button><button className="primary-button" onClick={() => setActive("Predictions")}><Command size={15}/> View predictions</button></div>
           </div>
 
           {showFilters && <div className="filter-bar"><div className="filter-title"><SlidersHorizontal size={15}/> DATA FILTERS</div><select value={selectedCompetition} onChange={(e) => setSelectedCompetition(e.target.value)}><option>All approved competitions</option>{competitions.map(c => <option key={c}>{c}</option>)}</select><span>Season locked to 2026/27</span></div>}
@@ -126,7 +121,7 @@ export default function DashboardPage() {
               <article className="panel"><div className="panel-header"><div><div className="panel-kicker">DATA OPERATIONS</div><h2>Ingestion health</h2><p>Provider requests, processing and data quality.</p></div><BarChart3 size={17}/></div><div className="health-row"><div><span className="health-label">PitchAPI connection</span><strong>Not verified</strong></div><span className="health-badge">PENDING</span></div><div className="health-row"><div><span className="health-label">Appwrite TablesDB</span><strong>Not configured</strong></div><span className="health-badge">PENDING</span></div><div className="health-row"><div><span className="health-label">Last import</span><strong>—</strong></div><span className="health-badge">NO DATA</span></div></article>
               <article className="panel"><div className="panel-header"><div><div className="panel-kicker">MODEL LAB</div><h2>Forecast monitoring</h2><p>Transparent, non-wagering statistical forecasts.</p></div><Sparkles size={17}/></div><EmptyPanel title="Model not yet calibrated" detail="Forecasts remain disabled until a verified dataset and validation baseline are available."/></article>
             </section>
-          </> : active === "Competitions" ? <section className="panel full-panel"><div className="panel-header"><div><div className="panel-kicker">2026/27 PRODUCTION SCOPE</div><h2>Approved competitions</h2><p>Only these competitions may be imported and displayed.</p></div><span className="count-pill">11 COMPETITIONS</span></div><div className="competition-grid">{filteredCompetitions.map((c,i)=><div className="competition-tile" key={c}><span>{String(i+1).padStart(2,"0")}</span><strong>{c}</strong><small>2026/27 · Approved</small></div>)}</div></section> : <section className="panel full-panel"><div className="panel-header"><div><div className="panel-kicker">FOOTBALL LAB MODULE</div><h2>{active}</h2><p>{descriptions[active] || "Workspace configuration and access controls."}</p></div><span className="count-pill">2026/27 ONLY</span></div><EmptyPanel title={active === "Forecast lab" ? "Forecasting is not enabled yet" : "Module awaiting verified data"} detail={active === "Forecast lab" ? "No predictions are shown until the model is trained and independently validated on an approved dataset. Outputs will include uncertainty and calibration information." : "This module will populate when the approved 2026/27 PitchAPI data has been imported, validated and stored. No placeholder match or player statistics are being fabricated."}/></section>}
+          </> : active === "Competitions" ? <section className="panel full-panel"><div className="panel-header"><div><div className="panel-kicker">2026/27 PRODUCTION SCOPE</div><h2>Approved competitions</h2><p>Only these competitions may be imported and displayed.</p></div><span className="count-pill">11 COMPETITIONS</span></div><div className="competition-grid">{filteredCompetitions.map((c,i)=><div className="competition-tile" key={c}><span>{String(i+1).padStart(2,"0")}</span><strong>{c}</strong><small>2026/27 · Approved</small></div>)}</div></section> : <section className="panel full-panel"><div className="panel-header"><div><div className="panel-kicker">FOOTBALL LAB MODULE</div><h2>{active}</h2><p>{descriptions[active] || "Workspace configuration and access controls."}</p></div><span className="count-pill">2026/27 ONLY</span></div><EmptyPanel title={active === "Predictions" ? "Predictions are not enabled yet" : "Module awaiting verified data"} detail={active === "Forecast lab" ? "Match predictions will appear only after the model is trained and validated on approved 2026/27 data. Every forecast will show probabilities and uncertainty; predictions are estimates, not guarantees." : "This module will populate when the approved 2026/27 PitchAPI data has been imported, validated and stored. No placeholder match or player statistics are being fabricated."}/></section>}
 
           <footer className="footer-note"><span>FOOTBALL LAB <b>·</b> PRIVATE ANALYTICS</span><span><LockKeyhole size={12}/> ACCESS RESTRICTED <b>·</b> DATA SCOPE: 2026/27</span></footer>
         </div>
