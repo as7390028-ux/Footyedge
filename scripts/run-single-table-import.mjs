@@ -482,7 +482,8 @@ async function projectPayload(match,target,endpointKey,result) {
       teamIdsToFetch.add(teamId);
       for (const player of lineup.players) {
         await saveRow("match_lineups",hashId(match.data.providerId+"|"+teamId+"|"+player.playerId),{
-          ...scope,teamId,playerId:player.playerId,isStarting:player.isStarting,
+          ...scope,teamId,playerId:player.playerId,
+          ...(player.name?{playerName:player.name}:{}),isStarting:player.isStarting,
           ...(player.shirtNumber!==undefined?{shirtNumber:player.shirtNumber}:{}),
           ...(player.position?{position:player.position.slice(0,50)}:{}),
           ...(lineup.formation?{formation:lineup.formation.slice(0,30)}:{}),
