@@ -87,3 +87,24 @@ The older fixture-only and preview workflow names are retained as aliases, but b
 ## Appwrite schema provisioning safety
 
 The schema-provisioning script is guarded by `CONFIRM_APPWRITE_SCHEMA_PROVISION=true`. Its manual GitHub Actions input defaults to `false`; it creates missing tables, columns and indexes only when an operator explicitly confirms. Do not enable this workflow as part of fixture diagnostics or ordinary CI. No schema provisioning was run as part of this safety change.
+
+
+## One-table-at-a-time importer
+
+Use **Football Lab single-table PitchAPI importer** at `.github/workflows/football-lab-single-table-import.yml` when loading a single Appwrite table. Choose one exact table ID from the workflow dropdown and set `confirm_production_import=true`. Each run has a central write guard: every Appwrite create/update is rejected unless its destination is the selected table. Reads from other tables are allowed for joins, source records and validation. The importer does not provision, delete or truncate tables.
+
+Supported table routes:
+- `competitions` and `seasons`: verified 11-competition catalogue and the active 2026/27 season.
+- `teams` and `competition_teams`: identities and season membership derived from approved league fixtures.
+- `matches`: new 2026/27 fixtures only; existing provider IDs are preserved. Süper Lig and Saudi Pro League fixture additions are held because unresolved duplicate provider pairings remain; no canonical fixture is guessed.
+- Match enrichment tables: `match_events`, `match_lineups`, `team_match_stats`, `player_match_stats`, `shots`, `match_period_stats`, `player_physical_stats`, `player_heatmap_cells`, `passing_networks`, `player_action_stats`, `match_advanced_metrics`, and `live_match_snapshots`. Only the selected table receives structured projection rows.
+- `players`: referenced player profiles discovered from the selected match endpoints.
+- `standings`: explicitly labelled basic standings derived from completed 2026/27 match results.
+- `team_season_stats` and `player_season_stats`: season bundles of original provider match-stat records. The importer preserves source values and does not invent unsupported sums or averages.
+- `raw_api_responses`, `data_quality_issues`, `import_checkpoints`, and `import_runs`: each is written only when it is the selected table.
+
+`prediction_runs` and `model_performance` are Football Lab model-output/evaluation tables, not PitchAPI datasets. The PitchAPI single-table importer deliberately refuses those selections instead of inventing predictions or model scores; they require the separate model-generation/evaluation workflow.
+
+The daily PitchAPI quota ledger is carried between serialized workflow runs using a date-scoped GitHub Actions cache. When `raw_api_responses` is selected, its quota ledger is also stored in that selected table. The workflow shares the existing production concurrency group, has a 3,000-request per-run cap and retains the 1,500-request daily safety reserve.
+
+The older integrated workflow remains available. Do not run it in parallel with the single-table workflow; both share the same concurrency group.
