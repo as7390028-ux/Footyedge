@@ -25,9 +25,9 @@ After provisioning, inspect the workflow summary/logs and verify the database sc
 
 ## Retire legacy player analytics tables
 
-The prediction-only schema no longer provisions or writes to `player_match_stats`, `player_season_stats`, `player_physical_stats`, `player_heatmap_cells` or `player_action_stats`. Existing Appwrite tables are never dropped by the additive schema provisioner.
+The prediction-only schema no longer provisions or writes to `player_match_stats`, `player_season_stats`, `player_physical_stats`, `player_heatmap_cells` or `player_action_stats` and the obsolete `players` identity table. Existing Appwrite tables are never dropped by the additive schema provisioner.
 
 1. Run the **Football Lab Appwrite full export** workflow and verify the exported backup.
 2. Run **Retire legacy player analytics tables** with `audit_only=true` to see which legacy tables exist.
 3. Only after verifying the backup, run with `audit_only=false` and `confirm_deletion=true`. The workflow requires the deletion and backup confirmations.
-4. The workflow never deletes the minimal `players` reference table, `match_lineups`, `match_events` or `shots`.
+4. The workflow never deletes `match_lineups`, `match_events` or `shots`; lineup names are stored on `match_lineups` rows where PitchAPI supplies them.
