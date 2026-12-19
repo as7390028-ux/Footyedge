@@ -1,6 +1,7 @@
 import { readFileSync, appendFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { Client, Query, TablesDB } from "node-appwrite";
+import { normalizeTeamObjects, normalizeNetworkObjects, normalizeHeatmapCells } from "./pitchapi-payload-normalizers.mjs";
 
 // Strip accidental leading backslashes from GitHub Actions variables before use.
 const envValue = name => String(process.env[name] ?? "").trim().replace(/^\\+/, "");
@@ -486,25 +487,18 @@ async function projectPayload(match,target,endpointKey,result) {
     });
   }
   if (endpointKey==="advanced-team") {
-    for (const [side,teamData] of [["home",data?.home],["away",data?.away]]) {
-      if (!teamData || typeof teamData!=="object") continue;
-      const teamId=side==="home"?match.home.id:match.away.id;
+    const teamItems=normalizeTeamObjects(data);
+    for (const item of teamItems) {
+      const teamId=item.value.team_id || item.value.teamId || item.value.team?.id ||
+        (item.side==="home"?match.home.id:match.away.id);
+      if (!str(teamId)) continue;
       await saveRow("match_advanced_metrics",hashId(match.data.providerId+"|team|"+teamId+"|advanced-team"),{
         ...scope,entityType:"team",entityId:teamId,metricGroup:"advanced-team",
-        metrics:JSON.stringify(teamData),metricSource:PROVIDER,metricVersion:"provider-raw-v1",
+        metrics:JSON.stringify(item.value),metricSource:PROVIDER,metricVersion:"provider-raw-v1",
         sourceUpdatedAt:sourceTimestamp(data)
       });
     }
-    for (const teamData of arrayAt(data,["teams","team_stats","teamStats"])) {
-      const teamId=str(teamData.team_id) || str(teamData.teamId) || str(teamData.team?.id);
-      if (!teamId) continue;
-      await saveRow("match_advanced_metrics",hashId(match.data.providerId+"|team|"+teamId+"|advanced-team"),{
-        ...scope,entityType:"team",entityId:teamId,metricGroup:"advanced-team",
-        metrics:JSON.stringify(teamData),metricSource:PROVIDER,metricVersion:"provider-raw-v1",
-        sourceUpdatedAt:sourceTimestamp(data)
-      });
-    }
-    if (!data?.home && !data?.away && !arrayAt(data,["teams","team_stats","teamStats"]).length) {
+    if (!teamItems.length) {
       await saveRow("match_advanced_metrics",hashId(match.data.providerId+"|match|"+match.data.providerId+"|advanced-team"),{
         ...scope,entityType:"match",entityId:match.data.providerId,metricGroup:"advanced-team",
         metrics:JSON.stringify(data),metricSource:PROVIDER,metricVersion:"provider-raw-v1",
@@ -546,19 +540,11 @@ async function projectPayload(match,target,endpointKey,result) {
     }
   }
   if (endpointKey==="passing-network") {
-    const sides=[["home",data?.home],["away",data?.away]];
-    for (const [side,network] of sides) {
-      if (!network || typeof network!=="object") continue;
-      const teamId=side==="home"?match.home.id:match.away.id;
-      await saveRow("passing_networks",hashId(match.data.providerId+"|"+teamId),{
-        ...scope,teamId,nodes:JSON.stringify(network.nodes ?? []),edges:JSON.stringify(network.edges ?? []),
-        metrics:JSON.stringify(network.metrics ?? network),metricSource:PROVIDER,
-        sourceUpdatedAt:sourceTimestamp(data)
-      });
-    }
-    for (const network of arrayAt(data,["teams","networks"])) {
-      const teamId=str(network.team_id) || str(network.teamId);
-      if (!teamId) continue;
+    for (const item of normalizeNetworkObjects(data)) {
+      const network=item.value;
+      const teamId=network.team_id || network.teamId || network.team?.id ||
+        (item.side==="home"?match.home.id:match.away.id);
+      if (!str(teamId)) continue;
       await saveRow("passing_networks",hashId(match.data.providerId+"|"+teamId),{
         ...scope,teamId,nodes:JSON.stringify(network.nodes ?? []),edges:JSON.stringify(network.edges ?? []),
         metrics:JSON.stringify(network.metrics ?? network),metricSource:PROVIDER,
@@ -567,23 +553,29 @@ async function projectPayload(match,target,endpointKey,result) {
     }
   }
   if (endpointKey==="heatmaps") {
-    const playerHeatmaps=arrayAt(data,["players","heatmaps","player_heatmaps"]);
-    const heatmapItems=playerHeatmaps.length?playerHeatmaps:(Array.isArray(data)?data:[]);
-    for (const playerMap of heatmapItems) {
-      const playerId=str(playerMap.player?.id) || str(playerMap.player_id) || str(playerMap.playerId);
+    for (const teamMap of arrayAt(data,["teams","team_heatmaps"])) {
+      const teamId=str(teamMap.team_id) || str(teamMap.teamId) || str(teamMap.team?.id);
+      if (!teamId) continue;
+      await saveRow("match_advanced_metrics",hashId(match.data.providerId+"|team|"+teamId+"|heatmap-grid"),{
+        ...scope,entityType:"team",entityId:teamId,metricGroup:"heatmap-grid",
+        metrics:JSON.stringify({side:teamMap.side,grid:teamMap.grid,frame:data?.grid?.frame ?? teamMap.grid?.frame}),
+        metricSource:PROVIDER,metricVersion:"provider-raw-v1",sourceUpdatedAt:sourceTimestamp(data)
+      });
+    }
+    const playerHeatmaps=arrayAt(data,["players","player_heatmaps","heatmaps"]);
+    for (const playerMap of playerHeatmaps) {
+      const playerId=str(playerMap.player?.id) || str(playerMap.player_id) || str(playerMap.playerId) || str(playerMap.id);
       if (!playerId) continue;
-      if (str(playerMap.team_id)) teamIdsToFetch.add(playerMap.team_id);
+      const teamId=str(playerMap.team_id) || str(playerMap.teamId);
+      if (teamId) teamIdsToFetch.add(teamId);
       playerIdsToFetch.add(playerId);
-      const cells=arrayAt(playerMap,["cells","points","coordinates","heatmap"]);
+      const cells=normalizeHeatmapCells(playerMap);
       for (let index=0;index<cells.length;index++) {
         const cell=cells[index];
-        if (num(cell.x)===undefined || num(cell.y)===undefined) continue;
         await saveRow("player_heatmap_cells",hashId(match.data.providerId+"|"+playerId+"|"+index),{
-          ...scope,playerId,...(str(playerMap.team_id)?{teamId:playerMap.team_id}:{}),
-          cellIndex:index,x:cell.x,y:cell.y,
-          ...(num(cell.intensity ?? cell.value ?? cell.weight)!==undefined
-            ?{intensity:num(cell.intensity ?? cell.value ?? cell.weight)}:{}),
-          payload:JSON.stringify(cell),metricSource:PROVIDER
+          ...scope,playerId,...(teamId?{teamId}:{}),
+          cellIndex:index,x:cell.x,y:cell.y,intensity:cell.intensity,
+          payload:JSON.stringify(cell.raw),metricSource:PROVIDER
         });
       }
     }
