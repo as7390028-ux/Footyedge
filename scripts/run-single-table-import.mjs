@@ -23,9 +23,9 @@ const MAX_RETRIES = 3;
 const TIMEOUT_MS = 25000;
 const WRITE_ENABLED = envValue("CONFIRM_PRODUCTION_IMPORT").toLowerCase() === "true";
 const TARGET_TABLE = envValue("TARGET_TABLE");
-const ALLOWED_TARGET_TABLES = new Set(["competitions","seasons","teams","players","competition_teams","matches","match_events","match_lineups","team_match_stats","shots","standings","raw_api_responses","import_runs","data_quality_issues","prediction_runs","team_season_stats","match_period_stats","passing_networks","match_advanced_metrics","live_match_snapshots","import_checkpoints","model_performance"]);
+const ALLOWED_TARGET_TABLES = new Set(["competitions","seasons","teams","competition_teams","matches","match_events","match_lineups","team_match_stats","shots","standings","raw_api_responses","import_runs","data_quality_issues","prediction_runs","team_season_stats","match_period_stats","passing_networks","match_advanced_metrics","live_match_snapshots","import_checkpoints","model_performance"]);
 if (!ALLOWED_TARGET_TABLES.has(TARGET_TABLE)) {
-  throw new Error("TARGET_TABLE must be exactly one of the 27 approved Appwrite table IDs.");
+  throw new Error("TARGET_TABLE must be one of the approved football data table IDs.");
 }
 const TABLE_ENDPOINTS = {
   match_events:["events"],
@@ -36,7 +36,6 @@ const TABLE_ENDPOINTS = {
   passing_networks:["passing-network"],
   match_advanced_metrics:["momentum","advanced-team"],
   live_match_snapshots:["live-snapshot"],
-  players:["events","shots","lineups"],
   raw_api_responses:["match","events","shots","lineups","team-stats","momentum","advanced-team","passing-network","live-snapshot"],
   data_quality_issues:["match","events","shots","lineups","team-stats","momentum","advanced-team","passing-network","live-snapshot"],
   import_checkpoints:["match","events","shots","lineups","team-stats","momentum","advanced-team","passing-network","live-snapshot"],
@@ -173,7 +172,6 @@ function monitor(stage, message, details = {}) {
     appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\n- **${stage}** — ${message} | Matches ${completedMatches}/${totalMatches} (${pct}%) | Requests ${runRequests}/${RUN_CAP} | Inserted ${inserted} | Updated ${updated} | Skipped ${skipped} | Errors ${errors}\n`);
   }
 }
-const playerIdsToFetch = new Set();
 const teamIdsToFetch = new Set();
 
 function unwrap(body,key) {
@@ -391,27 +389,16 @@ function collectReferenceIds(match,endpointKey,result) {
   if (endpointKey==="events") {
     for (const item of arrayAt(data,["events"])) {
       if (str(item.team_id)) teamIdsToFetch.add(item.team_id);
-      if (str(item.player?.id)) playerIdsToFetch.add(item.player.id);
-      if (str(item.sub_in_player?.id)) playerIdsToFetch.add(item.sub_in_player.id);
     }
   }
   if (endpointKey==="shots") {
     for (const item of arrayAt(data,["shots"])) {
-      if (str(item.team_id)) teamIdsToFetch.add(item.team_id);
-      if (str(item.player?.id)) playerIdsToFetch.add(item.player.id);
-    }
-  }
-  if (endpointKey==="player-stats" || endpointKey==="player-halves") {
-    for (const item of arrayAt(data,["players","player_stats"])) {
-      const playerId=str(item.player?.id) || str(item.player_id) || str(item.id);
-      if (playerId) playerIdsToFetch.add(playerId);
       if (str(item.team_id)) teamIdsToFetch.add(item.team_id);
     }
   }
   if (endpointKey==="lineups") {
     for (const lineup of normalizeLineupSides(result)) {
       teamIdsToFetch.add(lineup.side==="home"?match.home.id:match.away.id);
-      for (const player of lineup.players) playerIdsToFetch.add(player.playerId);
     }
   }
 }
@@ -441,8 +428,6 @@ async function projectPayload(match,target,endpointKey,result) {
   if (endpointKey==="events") {
     for (const item of arrayAt(data,["events"])) {
       if (str(item.team_id)) teamIdsToFetch.add(item.team_id);
-      if (str(item.player?.id)) playerIdsToFetch.add(item.player.id);
-      if (str(item.sub_in_player?.id)) playerIdsToFetch.add(item.sub_in_player.id);
       const eventId=str(item.id) || hashId(JSON.stringify(item));
       await saveRow("match_events",hashId(match.data.providerId+"|"+eventId),{
         ...scope,providerEventId:eventId,type:str(item.type) || "unknown",
@@ -459,7 +444,6 @@ async function projectPayload(match,target,endpointKey,result) {
   if (endpointKey==="shots") {
     for (const {item,period} of shotItemsFromPayload(data)) {
       if (str(item.team_id)) teamIdsToFetch.add(item.team_id);
-      if (str(item.player?.id)) playerIdsToFetch.add(item.player.id);
       const shotId=str(item.id) || hashId(JSON.stringify(item));
       await saveRow("shots",hashId(match.data.providerId+"|"+shotId),{
         ...scope,providerShotId:shotId,
@@ -491,34 +475,12 @@ async function projectPayload(match,target,endpointKey,result) {
       }
     }
   }
-  if (endpointKey==="player-stats" || endpointKey==="player-halves") {
-    for (const item of arrayAt(data,["players","player_stats","playerStats"])) {
-      const playerId=str(item.player?.id) || str(item.player_id) || str(item.playerId) || str(item.id);
-      if (!playerId) continue;
-      playerIdsToFetch.add(playerId);
-      if (str(item.team_id)) teamIdsToFetch.add(item.team_id);
-      if (endpointKey==="player-halves") {
-        const period=periodName(item);
-        await saveRow("match_period_stats",hashId(match.data.providerId+"|player|"+playerId+"|"+period),{
-          ...scope,entityType:"player",entityId:playerId,period,metrics:JSON.stringify(item),
-          metricSource:PROVIDER,sourceUpdatedAt:sourceTimestamp(data)
-        });
-      } else {
-        await saveRow("player_match_stats",hashId(match.data.providerId+"|"+playerId),{
-          ...scope,playerId,...(str(item.team_id)?{teamId:item.team_id}:{}),
-          ...(Number.isInteger(item.minutes)?{minutes:item.minutes}:{}),
-          metrics:JSON.stringify(item),metricSource:PROVIDER,sourceUpdatedAt:sourceTimestamp(data)
-        });
-      }
-    }
-  }
   if (endpointKey==="lineups") {
     const normalizedSides=normalizeLineupSides(result);
     for (const lineup of normalizedSides) {
       const teamId=lineup.side==="home"?match.home.id:match.away.id;
       teamIdsToFetch.add(teamId);
       for (const player of lineup.players) {
-        playerIdsToFetch.add(player.playerId);
         await saveRow("match_lineups",hashId(match.data.providerId+"|"+teamId+"|"+player.playerId),{
           ...scope,teamId,playerId:player.playerId,isStarting:player.isStarting,
           ...(player.shirtNumber!==undefined?{shirtNumber:player.shirtNumber}:{}),
@@ -558,39 +520,6 @@ async function projectPayload(match,target,endpointKey,result) {
       });
     }
   }
-  if (endpointKey==="advanced-players") {
-    for (const item of arrayAt(data,["players","player_stats","playerStats"])) {
-      const playerId=str(item.player?.id) || str(item.player_id) || str(item.playerId) || str(item.id);
-      if (!playerId) continue;
-      playerIdsToFetch.add(playerId);
-      if (str(item.team_id)) teamIdsToFetch.add(item.team_id);
-      await saveRow("match_advanced_metrics",hashId(match.data.providerId+"|player|"+playerId+"|advanced-player"),{
-        ...scope,entityType:"player",entityId:playerId,metricGroup:"advanced-player",
-        metrics:JSON.stringify(item),metricSource:PROVIDER,metricVersion:"provider-raw-v1",
-        sourceUpdatedAt:sourceTimestamp(data)
-      });
-      const physicalKeys=Object.keys(item).filter(key=>/(distance|sprint|speed|acceleration|physical|high_intensity)/i.test(key));
-      if (physicalKeys.length) {
-        const physical={};
-        for (const key of physicalKeys) physical[key]=item[key];
-        await saveRow("player_physical_stats",hashId(match.data.providerId+"|"+playerId+"|full"),{
-          ...scope,playerId,...(str(item.team_id)?{teamId:item.team_id}:{}),
-          period:"full",metrics:JSON.stringify(physical),metricSource:PROVIDER,
-          sourceUpdatedAt:sourceTimestamp(data)
-        });
-      }
-      const actionKeys=Object.keys(item).filter(key=>/(progressive|xt|xT|carry|dribble|pressure|action|possession_value|territory|ppda)/i.test(key));
-      if (actionKeys.length) {
-        const actions={};
-        for (const key of actionKeys) actions[key]=item[key];
-        await saveRow("player_action_stats",hashId(match.data.providerId+"|"+playerId+"|advanced-actions"),{
-          ...scope,playerId,...(str(item.team_id)?{teamId:item.team_id}:{}),
-          actionType:"advanced-actions",metrics:JSON.stringify(actions),metricSource:PROVIDER,
-          metricVersion:"provider-raw-v1",sourceUpdatedAt:sourceTimestamp(data)
-        });
-      }
-    }
-  }
   if (endpointKey==="passing-network") {
     for (const item of normalizeNetworkObjects(data)) {
       const network=item.value;
@@ -602,34 +531,6 @@ async function projectPayload(match,target,endpointKey,result) {
         metrics:JSON.stringify(network.metrics ?? network),metricSource:PROVIDER,
         sourceUpdatedAt:sourceTimestamp(data)
       });
-    }
-  }
-  if (endpointKey==="heatmaps") {
-    for (const teamMap of arrayAt(data,["teams","team_heatmaps"])) {
-      const teamId=str(teamMap.team_id) || str(teamMap.teamId) || str(teamMap.team?.id);
-      if (!teamId) continue;
-      await saveRow("match_advanced_metrics",hashId(match.data.providerId+"|team|"+teamId+"|heatmap-grid"),{
-        ...scope,entityType:"team",entityId:teamId,metricGroup:"heatmap-grid",
-        metrics:JSON.stringify({side:teamMap.side,grid:teamMap.grid,frame:data?.grid?.frame ?? teamMap.grid?.frame}),
-        metricSource:PROVIDER,metricVersion:"provider-raw-v1",sourceUpdatedAt:sourceTimestamp(data)
-      });
-    }
-    const playerHeatmaps=arrayAt(data,["players","player_heatmaps","heatmaps"]);
-    for (const playerMap of playerHeatmaps) {
-      const playerId=str(playerMap.player?.id) || str(playerMap.player_id) || str(playerMap.playerId) || str(playerMap.id);
-      if (!playerId) continue;
-      const teamId=str(playerMap.team_id) || str(playerMap.teamId);
-      if (teamId) teamIdsToFetch.add(teamId);
-      playerIdsToFetch.add(playerId);
-      const cells=normalizeHeatmapCells(playerMap);
-      for (let index=0;index<cells.length;index++) {
-        const cell=cells[index];
-        await saveRow("player_heatmap_cells",hashId(match.data.providerId+"|"+playerId+"|"+index),{
-          ...scope,playerId,...(teamId?{teamId}:{}),
-          cellIndex:index,x:cell.x,y:cell.y,intensity:cell.intensity,
-          payload:JSON.stringify(cell.raw),metricSource:PROVIDER
-        });
-      }
     }
   }
   if (endpointKey==="live-snapshot") {
@@ -762,28 +663,21 @@ async function saveSeasonAggregate(tableId,uniqueQueries,rowId,data) {
   }
 }
 async function syncSeasonAggregateTable() {
-  const sourceTable=TARGET_TABLE==="team_season_stats"?"team_match_stats":"player_match_stats";
+  const sourceTable="team_match_stats";
   const groups=new Map();
   let sourceRows=0;
   for (const target of approved) {
     const rows=await listAllScopedRows(sourceTable,target.key);
     sourceRows+=rows.length;
     for (const row of rows) {
-      const entityId=TARGET_TABLE==="team_season_stats"?row.teamId:row.playerId;
+      const entityId=row.teamId;
       if (!str(entityId)) continue;
-      const key=TARGET_TABLE==="team_season_stats"
-        ? target.key+"|"+entityId
-        : target.key+"|"+entityId;
+      const key=target.key+"|"+entityId;
       if (!groups.has(key)) groups.set(key,{
-        competitionKey:target.key,season:SEASON,entityId,
-        teamId:row.teamId||null,records:[]
+        competitionKey:target.key,season:SEASON,entityId,records:[]
       });
-      const group=groups.get(key);
-      if (row.teamId) group.teamId=row.teamId;
-      group.records.push({
-        matchId:row.matchId,period:row.period||"match",
-        ...(row.teamId?{teamId:row.teamId}:{}),
-        ...(row.minutes!==undefined?{minutes:row.minutes}:{}),
+      groups.get(key).records.push({
+        matchId:row.matchId,period:row.period||"full",
         metrics:parseStoredMetrics(row.metrics),
         ...(row.sourceUpdatedAt?{sourceUpdatedAt:row.sourceUpdatedAt}:{})
       });
@@ -791,23 +685,11 @@ async function syncSeasonAggregateTable() {
   }
   for (const group of groups.values()) {
     group.records.sort((a,b)=>String(a.matchId).localeCompare(String(b.matchId))||String(a.period).localeCompare(String(b.period)));
-    const metrics={
-      aggregation:"provider-record-bundle-v1",
-      note:"Original per-match provider metric values are preserved; no unsupported sum or average is inferred.",
-      matchRecordCount:group.records.length,
-      records:group.records
-    };
-    const data={
-      competitionKey:group.competitionKey,season:SEASON,
-      ...(TARGET_TABLE==="team_season_stats"?{teamId:group.entityId}:{playerId:group.entityId}),
-      ...(group.teamId?{teamId:group.teamId}:{}),
-      metrics:JSON.stringify(metrics),metricSource:PROVIDER,
-      metricVersion:"provider-record-bundle-v1",calculatedAt:new Date().toISOString()
-    };
-    const uniqueQueries=[
-      Query.equal("competitionKey",group.competitionKey),Query.equal("season",SEASON),
-      Query.equal(TARGET_TABLE==="team_season_stats"?"teamId":"playerId",group.entityId)
-    ];
+    const metrics={aggregation:"provider-team-record-bundle-v1",matchRecordCount:group.records.length,records:group.records};
+    const data={competitionKey:group.competitionKey,season:SEASON,teamId:group.entityId,
+      metrics:JSON.stringify(metrics),metricSource:PROVIDER,metricVersion:"provider-team-record-bundle-v1",
+      calculatedAt:new Date().toISOString()};
+    const uniqueQueries=[Query.equal("competitionKey",group.competitionKey),Query.equal("season",SEASON),Query.equal("teamId",group.entityId)];
     await saveSeasonAggregate(TARGET_TABLE,uniqueQueries,
       hashId(TARGET_TABLE+"|"+group.competitionKey+"|"+SEASON+"|"+group.entityId),data);
   }
@@ -969,47 +851,6 @@ async function enrichMatches(all) {
   }
   return {enriched,skippedByBudget};
 }
-async function syncReferenceProfiles() {
-  if (!WRITE_ENABLED) return {teams:0,players:0};
-  let teams=0,players=0;
-  // Team records are already imported; do not fetch or rewrite team profiles in this job.
-  for (const playerId of playerIdsToFetch) {
-    const rowId=hashId("pitchapi-reference|player|"+playerId);
-    const cached=await getRow("raw_api_responses",rowId);
-    if (cached) { skipped++; continue; }
-    try {
-      const path="/players/"+encodeURIComponent(playerId);
-      const result=await pitchGet(path);
-      const data=result?.data ?? result;
-      await saveRow("players",playerId,{
-        providerId:playerId,provider:PROVIDER,
-        ...(str(data.name ?? data.full_name)?{fullName:data.name ?? data.full_name}:{}),
-        ...(str(data.country ?? data.nationality)?{nationality:data.country ?? data.nationality}:{}),
-        ...(str(data.position)?{position:data.position}:{}),
-        ...(str(data.image_url ?? data.image)?{photoUrl:data.image_url ?? data.image}:{})
-      });
-      await saveRow("raw_api_responses",rowId,{
-        provider:PROVIDER,endpoint:path,params:JSON.stringify({id:playerId}),
-        response:JSON.stringify(result),fetchedAt:new Date().toISOString(),
-        entityType:"reference-profile",entityId:playerId,contentHash:hashId(JSON.stringify(result))
-      });
-      players++;
-    } catch (error) {
-      if (["RUN_BUDGET_REACHED","DAILY_SAFETY_CAP_REACHED","PROVIDER_DAILY_QUOTA_REACHED"].includes(error.message)) {
-        console.log("Reference-profile sync paused safely: "+error.message);
-        return {teams,players,paused:true};
-      }
-      if (error.code==="RESOURCE_NOT_FOUND") {
-        await saveRow("raw_api_responses",rowId,{
-          provider:PROVIDER,endpoint:"/players/"+playerId,params:JSON.stringify({id:playerId}),
-          response:JSON.stringify({error:{code:error.code}}),fetchedAt:new Date().toISOString(),
-          entityType:"reference-profile",entityId:playerId,contentHash:hashId(error.code)
-        });
-      } else { errors++; console.error("Player profile failed for "+playerId+": "+error.message); }
-    }
-  }
-  return {teams,players};
-}
 async function buildDerivedStandings(all) {
   if (!WRITE_ENABLED) return 0;
   let count=0;
@@ -1076,7 +917,7 @@ async function main() {
     await db.getTable({databaseId:DATABASE_ID,tableId:"raw_api_responses"});
   }
   if (TABLE_ENDPOINTS[TARGET_TABLE] || TARGET_TABLE==="standings" ||
-      TARGET_TABLE==="team_season_stats" || TARGET_TABLE==="player_season_stats") {
+      TARGET_TABLE==="team_season_stats") {
     await db.getTable({databaseId:DATABASE_ID,tableId:"matches"});
   }
   await loadLedger();
@@ -1087,7 +928,7 @@ async function main() {
   console.log("UTC daily requests already reserved: "+ledger.reserved+
     (ledger.observedRemaining===null?"":"; provider remaining: "+ledger.observedRemaining));
 
-  if (TARGET_TABLE==="team_season_stats" || TARGET_TABLE==="player_season_stats") {
+  if (TARGET_TABLE==="team_season_stats") {
     if (!WRITE_ENABLED) throw new Error("Production confirmation is required; this importer does not run a dry-run import.");
     const result=await syncSeasonAggregateTable();
     console.log(JSON.stringify({status:"success",selectedTable:TARGET_TABLE,season:SEASON,...result,inserted,updated,skipped,errors},null,2));
@@ -1110,12 +951,9 @@ async function main() {
   monitor("standings","Standings calculation stage finished.",{derivedStandingRows});
   const enrichment=TABLE_ENDPOINTS[TARGET_TABLE] ? await enrichMatches(fixtureResult.all) : {enriched:0,skippedByBudget:0};
   monitor("match_enrichment","Match enrichment stage finished.",enrichment||{});
-  monitor("reference_profiles","Synchronizing team and player profiles.");
-  const referenceProfiles=TARGET_TABLE==="players" ? await syncReferenceProfiles() : {teams:0,players:0};
-  monitor("reference_profiles","Reference profile stage finished.",referenceProfiles);
   // Do not create an import_runs record as a side effect of another table's import.
   // The selected table is the only Appwrite write destination.
-  monitor("completed","Pipeline reached final reporting.",{fixturesValidated:fixtureResult.total,derivedStandingRows,referenceProfiles,enrichment:enrichment||{}});
+  monitor("completed","Pipeline reached final reporting.",{fixturesValidated:fixtureResult.total,derivedStandingRows,enrichment:enrichment||{}});
   console.log(JSON.stringify({
     status:"success",mode:"production-write",selectedTable:TARGET_TABLE,season:SEASON,
     existingMatchesLoaded:fixtureResult.total,coreRecordsWritten:0,requestsUsed:runRequests,quotaDay:ledger.day,
