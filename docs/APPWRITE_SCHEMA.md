@@ -30,7 +30,7 @@ Football Lab is a private **team-based match prediction, fixtures and results** 
 | `match_lineups` | Starting XI, substitutes, provider-supplied player display names, shirt numbers, positions, formation and confirmation |
 | `team_match_stats` | Full-match and provider-supplied team statistics |
 | `shots` | Shot coordinates, xG, xGOT, outcome and team; player ID is attribution only |
-| `team_season_stats` | Derived team aggregates for 2026/27 |
+| `team_season_stats` | Derived 2026/27 team aggregates, recent form and model attack/defence strength inputs |
 | `match_period_stats` | Team-only first-half/second-half or provider-defined periods |
 | `passing_networks` | Team passing network |
 | `match_advanced_metrics` | Team- or match-level advanced metrics only |
@@ -40,9 +40,7 @@ Football Lab is a private **team-based match prediction, fixtures and results** 
 
 | Table ID | Purpose |
 |---|---|
-| `prediction_runs` | Versioned match forecasts, probabilities, expected goals and feature snapshot |
-| `model_features` | Versioned team feature vectors used for a specific match forecast |
-| `team_strength_ratings` | Team attacking/defensive or overall model ratings |
+| `prediction_runs` | Versioned match forecasts, probabilities, expected goals and complete reproducible feature snapshot |
 | `model_performance` | Model evaluation metrics and calibration |
 
 ### Data operations
@@ -73,8 +71,8 @@ Use unique provider IDs for teams, matches, events and shots. Add query indexes 
 - matches: season + competitionKey + kickoffAt
 - match child tables: matchId
 - team statistics: matchId + teamId + period
-- team season stats/ratings: season + competitionKey + teamId
-- predictions/features: season + competitionKey + matchId + modelVersion
+- team season stats: season + competitionKey + teamId
+- predictions: season + competitionKey + matchId + modelVersion
 - standings: competitionKey + season + teamId + tableGroup
 
 ## Permissions and security
@@ -93,8 +91,8 @@ The integrated PitchAPI importer enriches already-imported match rows. It does n
 
 ## Production scope
 
-Every production match, team statistic, model feature, team rating, prediction and evaluation must use:
+Every production match, team statistic, derived team-strength input, prediction and evaluation must use:
 - `season = 2026/27`
 - one of the 11 keys in `src/lib/competitions.ts`
 
-Historical training/backtesting data, if introduced, must be stored outside the production database and never displayed as 2026/27.
+The full feature snapshot is stored with each `prediction_runs` row for reproducibility. Derived team form and attack/defence strength are stored in `team_season_stats`; separate `model_features` and `team_strength_ratings` tables are intentionally not provisioned. Historical training/backtesting data, if introduced, must be stored outside the production database and never displayed as 2026/27.
