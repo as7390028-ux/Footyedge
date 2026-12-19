@@ -918,7 +918,7 @@ async function enrichMatches(all) {
       const cache=await cachedPayload(entry.match,endpoint);
       // Always reproject shots from the existing raw response: earlier checkpoints may
       // have been marked complete even when the old top-level-only parser extracted zero rows.
-      if (TARGET_TABLE !== "shots" && checkpoint?.projectionStatus==="complete" && cache) {
+      if (TARGET_TABLE !== "shots" && TARGET_TABLE !== "match_lineups" && checkpoint?.projectionStatus==="complete" && cache) {
         skipped++;
         continue;
       }
