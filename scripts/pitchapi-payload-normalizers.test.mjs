@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeTeamObjects, normalizeNetworkObjects } from "./pitchapi-payload-normalizers.mjs";
+import { normalizeTeamObjects, normalizeNetworkObjects, normalizeLineupSides } from "./pitchapi-payload-normalizers.mjs";
 
 test("advanced team response maps ordered home and away objects", () => {
   const result = normalizeTeamObjects({ data: [
@@ -22,3 +22,15 @@ test("pass network response maps both ordered team networks", () => {
   assert.equal(result[1].side, "away");
 });
 
+
+test("lineup normalizer keeps supplied display names for Match Centre only", () => {
+  const result = normalizeLineupSides({ data: {
+    home: { formation: "4-3-3", confirmed: true, starters: [
+      { player: { id: "p_123456", name: "Example Forward" }, shirt_number: 9, position: "FW" }
+    ] },
+    away: { formation: "4-4-2", confirmed: false, starters: [] }
+  }});
+  assert.equal(result[0].players[0].playerId, "p_123456");
+  assert.equal(result[0].players[0].name, "Example Forward");
+  assert.equal(result[0].confirmed, true);
+});
