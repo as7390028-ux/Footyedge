@@ -16,6 +16,8 @@ const TABLE_ENV: Record<string, string> = {
   seasons: "APPWRITE_TABLE_SEASONS",
   teams: "APPWRITE_TABLE_TEAMS",
   players: "APPWRITE_TABLE_PLAYERS",
+  model_features: "APPWRITE_TABLE_MODEL_FEATURES",
+  team_strength_ratings: "APPWRITE_TABLE_TEAM_STRENGTH_RATINGS",
   competition_teams: "APPWRITE_TABLE_COMPETITION_TEAMS",
   matches: "APPWRITE_TABLE_MATCHES",
   match_events: "APPWRITE_TABLE_MATCH_EVENTS",
@@ -38,7 +40,7 @@ const TABLE_ENV: Record<string, string> = {
 
 const SCOPE_REQUIRED_TABLES = new Set([
   "competition_teams", "matches", "match_events", "match_lineups",
-  "team_match_stats", "shots", "standings", "prediction_runs",
+  "team_match_stats", "shots", "standings", "prediction_runs", "model_features", "team_strength_ratings",
   "team_season_stats", "match_period_stats", "passing_networks", "match_advanced_metrics", "live_match_snapshots"
 ]);
 
