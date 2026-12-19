@@ -1,0 +1,52 @@
+name: Football Lab full Appwrite database export
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_read_only_export:
+        description: "Confirm a read-only export of every record in all 27 tables"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: football-lab-appwrite-full-export
+  cancel-in-progress: false
+
+jobs:
+  export-database:
+    if: ${{ inputs.confirm_read_only_export }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Appwrite SDK
+        run: npm install --no-save node-appwrite@^26.0.0
+      - name: Check exporter syntax
+        run: node --check scripts/export-appwrite-database.mjs
+      - name: Export all database records (read-only)
+        env:
+          APPWRITE_ENDPOINT: ${{ vars.APPWRITE_ENDPOINT }}
+          APPWRITE_PROJECT_ID: ${{ vars.APPWRITE_PROJECT_ID }}
+          APPWRITE_DATABASE_ID: ${{ vars.APPWRITE_DATABASE_ID }}
+          APPWRITE_API_KEY: ${{ secrets.APPWRITE_API_KEY }}
+          EXPORT_PAGE_SIZE: "100"
+        run: |
+          node scripts/export-appwrite-database.mjs
+          zip -qr football-lab-appwrite-full-export.zip appwrite-export
+      - name: Upload complete database export
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: football-lab-appwrite-full-export
+          path: football-lab-appwrite-full-export.zip
+          if-no-files-found: error
+          retention-days: 7
