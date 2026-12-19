@@ -32,7 +32,7 @@ const TABLE_ENDPOINTS = {
   match_lineups:["lineups"],
   team_match_stats:["team-stats"],
   shots:["shots"],
-  match_period_stats:["player-halves","team-stats"],
+  match_period_stats:["team-stats"],
   passing_networks:["passing-network"],
   match_advanced_metrics:["momentum","advanced-team"],
   live_match_snapshots:["live-snapshot"],
@@ -143,13 +143,9 @@ const endpoints = [
   { key:"shots", path:"/shots", priority:3 },
   { key:"lineups", path:"/lineups", priority:4 },
   { key:"team-stats", path:"/stats", priority:5 },
-  { key:"player-stats", path:"/players", priority:6 },
-  { key:"player-halves", path:"/players/halves", priority:7 },
   { key:"momentum", path:"/momentum", priority:8 },
   { key:"advanced-team", path:"/advanced", priority:9 },
-  { key:"advanced-players", path:"/advanced/players", priority:10 },
   { key:"passing-network", path:"/advanced/network", priority:11 },
-  { key:"heatmaps", path:"/heatmaps", priority:12 },
   { key:"live-snapshot", path:"/live", priority:13 }
 ];
 
