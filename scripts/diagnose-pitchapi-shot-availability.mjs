@@ -6,7 +6,7 @@ const project = env("APPWRITE_PROJECT_ID");
 const databaseId = env("APPWRITE_DATABASE_ID");
 const apiKey = env("APPWRITE_API_KEY");
 const pitchKey = env("PITCHAPI_API_KEY");
-const base = (env("PITCHAPI_BASE_URL") || "https://api.pitchapi.dev/v1").replace(/\\/+$/, "");
+const base = (env("PITCHAPI_BASE_URL") || "https://api.pitchapi.dev/v1").replace(/\/+$/, "");
 const CONFIRM = env("CONFIRM_PROVIDER_TEST").toLowerCase() === "true";
 const MAX_REQUESTS = 5;
 const SEASON = "2026/27";
@@ -55,7 +55,7 @@ function getShotItems(response) {
 }
 const finished = new Set(["finished","played","ft","full time","after extra time","after penalties"]);
 const normalize = value => String(value ?? "").normalize("NFKD")
-  .replace(/[\\u0300-\\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  .replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
 const [matchRows, rawRows] = await Promise.all([
   readAll("matches", [Query.equal("season", SEASON)]),
@@ -64,7 +64,7 @@ const [matchRows, rawRows] = await Promise.all([
 const cachedMatchIds = new Set();
 for (const row of rawRows) {
   if (String(row.provider || "").toLowerCase() !== "pitchapi" ||
-      !/(?:^|\\/)shots(?:\\?|$)/i.test(String(row.endpoint || ""))) continue;
+      !/(?:^|\/)shots(?:\?|$)/i.test(String(row.endpoint || ""))) continue;
   let params = {};
   try { params = JSON.parse(row.params || "{}"); } catch {}
   const id = String(row.entityId || params.matchId || "").trim();
