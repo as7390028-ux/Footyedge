@@ -11,6 +11,8 @@ const APPWRITE_ENDPOINT = envValue("APPWRITE_ENDPOINT");
 const APPWRITE_PROJECT_ID = envValue("APPWRITE_PROJECT_ID");
 const APPWRITE_API_KEY = envValue("APPWRITE_API_KEY");
 const DATABASE_ID = envValue("APPWRITE_DATABASE_ID");
+const SHOTS_TABLE_ID = envValue("APPWRITE_TABLE_SHOTS") || "6b278fa8002bf933cb63";
+const appwriteTableId = tableKey => tableKey === "shots" ? SHOTS_TABLE_ID : tableKey;
 const SEASON = "2026/27";
 const PROVIDER_SEASON = "2026/2027";
 const PROVIDER = "pitchapi";
@@ -170,16 +172,16 @@ function findLeague(catalogue,target) {
 }
 function utcDay() { return new Date().toISOString().slice(0,10); }
 async function getRow(tableId,rowId) {
-  try { return await db.getRow({databaseId:DATABASE_ID,tableId,rowId}); }
+  try { return await db.getRow({databaseId:DATABASE_ID,tableId:appwriteTableId(tableId),rowId}); }
   catch (e) { if (e?.code === 404 || e?.type === "row_not_found") return null; throw e; }
 }
 async function saveRow(tableId,rowId,data) {
   try {
-    await db.createRow({databaseId:DATABASE_ID,tableId,rowId,data,permissions:[]});
+    await db.createRow({databaseId:DATABASE_ID,tableId:appwriteTableId(tableId),rowId,data,permissions:[]});
     inserted++;
   } catch (e) {
     if (e?.code !== 409 && e?.type !== "row_already_exists") throw e;
-    await db.updateRow({databaseId:DATABASE_ID,tableId,rowId,data});
+    await db.updateRow({databaseId:DATABASE_ID,tableId:appwriteTableId(tableId),rowId,data});
     updated++;
   }
 }
@@ -704,7 +706,7 @@ async function main() {
     "team_match_stats","shots","standings","raw_api_responses","import_runs","data_quality_issues","prediction_runs",
     "team_season_stats","match_period_stats",
     "passing_networks","match_advanced_metrics","live_match_snapshots","import_checkpoints","model_performance"]) {
-    await db.getTable({databaseId:DATABASE_ID,tableId:table});
+    await db.getTable({databaseId:DATABASE_ID,tableId:appwriteTableId(table)});
   }
   await loadLedger();
   monitor("startup",WRITE_ENABLED?"Production write mode enabled.":"READ-ONLY DRY RUN: production data writes are disabled.");
