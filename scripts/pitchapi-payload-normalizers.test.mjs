@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeTeamObjects, normalizeNetworkObjects, normalizeLineupSides, normalizeMatchStats } from "./pitchapi-payload-normalizers.mjs";
+import { normalizeTeamObjects, normalizeNetworkObjects, normalizeLineupSides, normalizeMatchStats, isFullMatchPeriod } from "./pitchapi-payload-normalizers.mjs";
 
 test("advanced team response maps ordered home and away objects", () => {
   const result = normalizeTeamObjects({ data: [
@@ -66,4 +66,13 @@ test("match stats normalizer follows PitchAPI periods/groups/items contract", ()
 
 test("match stats normalizer rejects an unexpected response shape instead of fabricating rows", () => {
   assert.deepEqual(normalizeMatchStats({ data: { home: {}, away: {} } }), []);
+});
+
+
+test("PitchAPI All is the full-match period while halves are not", () => {
+  assert.equal(isFullMatchPeriod("All"), true);
+  assert.equal(isFullMatchPeriod("FirstHalf"), false);
+  assert.equal(isFullMatchPeriod("SecondHalf"), false);
+  assert.equal(isFullMatchPeriod("Full Time"), true);
+  assert.equal(isFullMatchPeriod("Total"), true);
 });
