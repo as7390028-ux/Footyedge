@@ -9,6 +9,7 @@ const endpoint = process.env.APPWRITE_ENDPOINT || "https://sgp.cloud.appwrite.io
 const projectId = process.env.APPWRITE_PROJECT_ID || "6b24fef5000f5d237cd9";
 const apiKey = process.env.APPWRITE_API_KEY;
 const databaseId = process.env.APPWRITE_DATABASE_ID || "football_lab";
+const shotsTableId = process.env.APPWRITE_TABLE_SHOTS || "6b278fa8002bf933cb63";
 
 if (!apiKey) throw new Error("Missing APPWRITE_API_KEY.");
 const client = new Client().setEndpoint(endpoint).setProject(projectId).setKey(apiKey);
@@ -30,7 +31,7 @@ const schema = [
   { id:"match_events", name:"Match Events", columns:[V("competitionKey",80),V("season",20),V("matchId",100),V("providerEventId",100),V("type",60),I("minute"),I("extraMinute"),V("teamId",100),V("playerId",100),V("relatedPlayerId",100),F("x"),F("y"),T("payload")], indexes:[["uq_event_provider","unique",["matchId","providerEventId"]],["ix_events_match","key",["matchId"]]] },
   { id:"match_lineups", name:"Match Lineups", columns:[V("competitionKey",80),V("season",20),V("matchId",100),V("teamId",100),V("playerId",100),V("playerName",255),B("isStarting"),I("shirtNumber"),V("position",50),V("formation",30),V("lineupStatus",40),F("x"),F("y")], indexes:[["uq_lineup_player","unique",["matchId","teamId","playerId"]],["ix_lineups_match","key",["matchId"]]] },
   { id:"team_match_stats", name:"Team Match Stats", columns:[V("competitionKey",80),V("season",20),V("matchId",100),V("teamId",100),V("period",30),T("metrics"),V("metricSource",80),D("sourceUpdatedAt")], indexes:[["uq_team_stats_period","unique",["matchId","teamId","period"]],["ix_team_stats_match","key",["matchId"]]] },
-  { id:"shots", name:"Shots", columns:[V("competitionKey",80),V("season",20),V("matchId",100),V("providerShotId",100),V("teamId",100),V("playerId",100),F("x"),F("y"),F("xg"),F("xgot"),V("outcome",50),V("bodyPart",50),I("minute"),T("payload")], indexes:[["uq_shot_provider","unique",["matchId","providerShotId"]],["ix_shots_match","key",["matchId"]]] },
+  { id:shotsTableId, name:"Shots", columns:[V("competitionKey",80),V("season",20),V("matchId",100),V("providerShotId",100),V("teamId",100),V("playerId",100),F("x"),F("y"),F("xg"),F("xgot"),V("outcome",50),V("bodyPart",50),I("minute"),T("payload")], indexes:[["uq_shot_provider","unique",["matchId","providerShotId"]],["ix_shots_match","key",["matchId"]]] },
   { id:"standings", name:"Standings", columns:[V("competitionKey",80),V("season",20),V("teamId",100),V("tableGroup",80),I("rank"),I("played"),I("won"),I("drawn"),I("lost"),I("goalsFor"),I("goalsAgainst"),I("goalDifference"),I("points"),T("payload")], indexes:[["uq_standing_team","unique",["competitionKey","season","teamId","tableGroup"]]] },
   { id:"raw_api_responses", name:"Raw API Responses", columns:[V("provider",40),V("endpoint",500),T("params"),T("response"),D("fetchedAt"),V("entityType",80),V("entityId",100),V("contentHash",128)], indexes:[["ix_raw_endpoint_fetched","key",["endpoint","fetchedAt"]]] },
   { id:"import_runs", name:"Import Runs", columns:[V("jobName",100),V("status",40),I("requestsUsed"),I("inserted"),I("updated"),I("skipped"),I("errors"),D("startedAt"),D("finishedAt"),T("details")], indexes:[["ix_import_started","key",["startedAt"]]] },
