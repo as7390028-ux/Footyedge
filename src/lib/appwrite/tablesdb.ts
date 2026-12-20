@@ -86,7 +86,7 @@ export async function getAuthenticatedMember(): Promise<AuthenticatedMember | nu
 export function resolveTableId(tableKey: string): string | null {
   const envName = TABLE_ENV[tableKey];
   if (!envName) return null;
-  return process.env[envName] || tableKey;
+  return process.env[envName] || (tableKey === "shots" ? "6b278fa8002bf933cb63" : tableKey);
 }
 
 export function canWrite(role: FootballLabRole): boolean {
