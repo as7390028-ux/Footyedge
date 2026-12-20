@@ -968,12 +968,15 @@ async function main() {
   // Do not create an import_runs record as a side effect of another table's import.
   // The selected table is the only Appwrite write destination.
   monitor("completed","Pipeline reached final reporting.",{fixturesValidated:fixtureResult.total,derivedStandingRows,enrichment:enrichment||{}});
-  console.log(JSON.stringify({
-    status:"success",mode:"production-write",selectedTable:TARGET_TABLE,season:SEASON,
+  const finalReport={
+    status:errors===0?"success":"failed",mode:"production-write",selectedTable:TARGET_TABLE,season:SEASON,
     existingMatchesLoaded:fixtureResult.total,coreRecordsWritten:0,requestsUsed:runRequests,quotaDay:ledger.day,
     quotaReserved:ledger.reserved,providerRemaining:ledger.observedRemaining,
     hardDailyCap:HARD_DAILY_CAP,enrichment,derivedStandingRows,inserted,updated,skipped,errors
-  },null,2));
+  };
+  console.log(JSON.stringify(finalReport,null,2));
+  // Never let GitHub Actions show a green run when individual endpoint imports failed.
+  if (errors>0) throw new Error("Import completed with "+errors+" endpoint/write errors; inspect the logged failures before retrying.");
 }
 main().catch(error=>{
   monitor("failed","Pipeline stopped: "+(error instanceof Error?error.message:"Unknown failure"),{error:error instanceof Error?error.stack:String(error)});
