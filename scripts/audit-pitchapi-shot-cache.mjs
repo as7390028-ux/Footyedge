@@ -27,7 +27,7 @@ while (true) {
 
 const shotRows = rows.filter(row =>
   String(row.provider || "").toLowerCase() === "pitchapi" &&
-  /(?:^|\\/)shots(?:\\?|$)/i.test(String(row.endpoint || ""))
+  /(?:^|\/)shots(?:\?|$)/i.test(String(row.endpoint || ""))
 );
 const matches = new Map();
 let malformed = 0;
