@@ -1,0 +1,46 @@
+name: Diagnose PitchAPI shot availability (max 5 requests)
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_provider_test:
+        description: "Authorize up to 5 PitchAPI GET requests; no database writes"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: diagnose-pitchapi-shot-availability
+  cancel-in-progress: false
+
+jobs:
+  diagnose-shot-availability:
+    if: ${{ inputs.confirm_provider_test == true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Appwrite SDK
+        run: npm install --no-save node-appwrite@^26.0.0
+      - name: Check diagnostic script syntax
+        run: node --check scripts/diagnose-pitchapi-shot-availability.mjs
+      - name: Test shot endpoint on up to five uncached finished matches
+        env:
+          APPWRITE_ENDPOINT: ${{ vars.APPWRITE_ENDPOINT }}
+          APPWRITE_PROJECT_ID: ${{ vars.APPWRITE_PROJECT_ID }}
+          APPWRITE_DATABASE_ID: ${{ vars.APPWRITE_DATABASE_ID }}
+          APPWRITE_API_KEY: ${{ secrets.APPWRITE_API_KEY }}
+          PITCHAPI_API_KEY: ${{ secrets.PITCHAPI_API_KEY }}
+          PITCHAPI_BASE_URL: https://api.pitchapi.dev/v1
+          CONFIRM_PROVIDER_TEST: ${{ inputs.confirm_provider_test }}
+        run: node scripts/diagnose-pitchapi-shot-availability.mjs
