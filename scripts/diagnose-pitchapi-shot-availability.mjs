@@ -1,6 +1,6 @@
 import { Client, Query, TablesDB } from "node-appwrite";
 
-const env = name => String(process.env[name] ?? "").trim().replace(/^\\\\+/, "");
+const env = name => String(process.env[name] ?? "").trim().replace(/^\\+/, "");
 const endpoint = env("APPWRITE_ENDPOINT");
 const project = env("APPWRITE_PROJECT_ID");
 const databaseId = env("APPWRITE_DATABASE_ID");
