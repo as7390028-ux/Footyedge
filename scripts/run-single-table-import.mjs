@@ -27,6 +27,8 @@ const MAX_RETRIES = 3;
 const TIMEOUT_MS = 25000;
 const WRITE_ENABLED = envValue("CONFIRM_PRODUCTION_IMPORT").toLowerCase() === "true";
 const TARGET_TABLE = envValue("TARGET_TABLE");
+const SHOTS_TABLE_ID = envValue("APPWRITE_TABLE_SHOTS") || "6b278fa8002bf933cb63";
+const appwriteTableId = tableKey => tableKey === "shots" ? SHOTS_TABLE_ID : tableKey;
 const ALLOWED_TARGET_TABLES = new Set(["competitions","seasons","teams","competition_teams","matches","match_events","match_lineups","team_match_stats","shots","standings","raw_api_responses","import_runs","data_quality_issues","prediction_runs","team_season_stats","match_period_stats","passing_networks","match_advanced_metrics","live_match_snapshots","import_checkpoints","model_performance"]);
 if (!ALLOWED_TARGET_TABLES.has(TARGET_TABLE)) {
   throw new Error("TARGET_TABLE must be one of the approved football data table IDs.");
@@ -196,18 +198,18 @@ function findLeague(catalogue,target) {
 }
 function utcDay() { return new Date().toISOString().slice(0,10); }
 async function getRow(tableId,rowId) {
-  try { return await db.getRow({databaseId:DATABASE_ID,tableId,rowId}); }
+  try { return await db.getRow({databaseId:DATABASE_ID,tableId:appwriteTableId(tableId),rowId}); }
   catch (e) { if (e?.code === 404 || e?.type === "row_not_found") return null; throw e; }
 }
 async function saveRow(tableId,rowId,data) {
   // Strict single-table mode: unrelated projections are discarded silently.
   if (tableId !== TARGET_TABLE) return false;
   try {
-    await db.createRow({databaseId:DATABASE_ID,tableId,rowId,data,permissions:[]});
+    await db.createRow({databaseId:DATABASE_ID,tableId:appwriteTableId(tableId),rowId,data,permissions:[]});
     inserted++;
   } catch (e) {
     if (e?.code !== 409 && e?.type !== "row_already_exists") throw e;
-    await db.updateRow({databaseId:DATABASE_ID,tableId,rowId,data});
+    await db.updateRow({databaseId:DATABASE_ID,tableId:appwriteTableId(tableId),rowId,data});
     updated++;
   }
 }
@@ -946,7 +948,7 @@ async function main() {
   if (!PITCH_KEY) throw new Error("Missing PITCHAPI_API_KEY.");
   if (!APPWRITE_API_KEY || !DATABASE_ID) throw new Error("Missing Appwrite server configuration.");
   // Validate only the selected destination and the existing matches source needed for enrichment.
-  await db.getTable({databaseId:DATABASE_ID,tableId:TARGET_TABLE});
+  await db.getTable({databaseId:DATABASE_ID,tableId:appwriteTableId(TARGET_TABLE)});
   if (TARGET_TABLE==="shots") {
     // Shots recovery reads previously stored provider responses; it never calls PitchAPI.
     await db.getTable({databaseId:DATABASE_ID,tableId:"raw_api_responses"});
