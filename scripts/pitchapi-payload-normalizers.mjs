@@ -123,3 +123,13 @@ export function normalizeMatchStats(payload) {
     }];
   });
 }
+
+
+/** Return true for PitchAPI's full-match period labels. */
+export function isFullMatchPeriod(period) {
+  const label = String(period ?? "").normalize("NFKD")
+    .replace(/[\\u0300-\\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "");
+  return ["all", "full", "fulltime", "fullmatch", "match", "total"].includes(label);
+}
