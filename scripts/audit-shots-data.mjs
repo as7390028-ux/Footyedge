@@ -5,7 +5,7 @@ const endpoint = process.env.APPWRITE_ENDPOINT || "https://sgp.cloud.appwrite.io
 const projectId = process.env.APPWRITE_PROJECT_ID || "6b24fef5000f5d237cd9";
 const databaseId = process.env.APPWRITE_DATABASE_ID;
 const apiKey = process.env.APPWRITE_API_KEY;
-const tableId = "shots";
+const tableId = process.env.APPWRITE_TABLE_SHOTS || "6b278fa8002bf933cb63";
 const pageSize = 100;
 
 if (!databaseId || !apiKey) throw new Error("Missing APPWRITE_DATABASE_ID or APPWRITE_API_KEY.");
