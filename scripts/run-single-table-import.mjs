@@ -203,8 +203,8 @@ async function getRow(tableId,rowId) {
   catch (e) { if (e?.code === 404 || e?.type === "row_not_found") return null; throw e; }
 }
 async function saveRow(tableId,rowId,data) {
-  // Strict single-table mode: unrelated projections are discarded silently.
-  if (tableId !== TARGET_TABLE) return false;
+  // Strict single-table mode. Shots imports may also write their own response cache and checkpoints so interrupted work can resume without refetching completed matches.
+  if (tableId !== TARGET_TABLE && !(TARGET_TABLE === "shots" && ["raw_api_responses","import_checkpoints"].includes(tableId))) return false;
   try {
     await db.createRow({databaseId:DATABASE_ID,tableId:appwriteTableId(tableId),rowId,data,permissions:[]});
     inserted++;
@@ -349,7 +349,7 @@ async function cachedPayload(match,endpoint) {
   try { return {rowId,body:JSON.parse(row.response),cached:true}; } catch { return null; }
 }
 async function savePayload(matchId,endpoint,path,result,status) {
-  if (TARGET_TABLE !== "raw_api_responses") return;
+  if (TARGET_TABLE !== "raw_api_responses" && TARGET_TABLE !== "shots") return;
   const rowId=hashId("pitchapi-cache|"+matchId+"|"+endpoint.key);
   await saveRow("raw_api_responses",rowId,{
     provider:PROVIDER,endpoint:path,params:JSON.stringify({matchId,season:SEASON,status}),
@@ -775,11 +775,11 @@ function checkpointId(matchId,competitionKey,endpointKey) {
   return hashId(CHECKPOINT_JOB+"|"+SEASON+"|"+competitionKey+"|"+matchId+"|"+endpointKey);
 }
 async function readCheckpoint(matchId,competitionKey,endpointKey) {
-  if (TARGET_TABLE !== "import_checkpoints") return null;
+  if (TARGET_TABLE !== "import_checkpoints" && TARGET_TABLE !== "shots") return null;
   return getRow("import_checkpoints",checkpointId(matchId,competitionKey,endpointKey));
 }
 async function writeCheckpoint(matchId,competitionKey,endpointKey,values={}) {
-  if (TARGET_TABLE !== "import_checkpoints") return;
+  if (TARGET_TABLE !== "import_checkpoints" && TARGET_TABLE !== "shots") return;
   const id=checkpointId(matchId,competitionKey,endpointKey);
   const previous=await getRow("import_checkpoints",id);
   await saveRow("import_checkpoints",id,{
@@ -831,7 +831,7 @@ async function enrichMatches(all) {
       const cache=await cachedPayload(entry.match,endpoint);
       // Always reproject shots from the existing raw response: earlier checkpoints may
       // have been marked complete even when the old top-level-only parser extracted zero rows.
-      if (TARGET_TABLE !== "shots" && TARGET_TABLE !== "match_lineups" && checkpoint?.projectionStatus==="complete" && cache) {
+      if (checkpoint?.projectionStatus==="complete" && cache) {
         skipped++;
         continue;
       }
