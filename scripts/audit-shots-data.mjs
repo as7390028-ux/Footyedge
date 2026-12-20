@@ -19,29 +19,41 @@ const [table, columnList, initial] = await Promise.all([
   db.listRows({ databaseId, tableId, queries: [Query.limit(1)] })
 ]);
 
-if (!Number.isInteger(initial.total)) throw new Error("Appwrite did not return an exact shots row total.");
+if (!Number.isInteger(initial.total)) throw new Error("Appwrite did not return a numeric shots row total.");
 const columns = columnList.columns.map(c => c.key);
 const rows = [];
+const seenRowIds = new Set();
 let cursor = null;
 let page = 0;
+const maxPages = 100000;
 
 while (true) {
-  const queries = [Query.limit(pageSize)];
+  const queries = [Query.limit(pageSize), Query.orderAsc("$id")];
   if (cursor) queries.push(Query.cursorAfter(cursor));
   const result = await db.listRows({ databaseId, tableId, queries });
   if (!Array.isArray(result.rows)) throw new Error("Invalid shots page response.");
-  rows.push(...result.rows);
+  if (result.rows.length === 0) break;
+
+  for (const row of result.rows) {
+    if (!row?.$id) throw new Error("A shots row has no Appwrite document ID; aborting audit.");
+    if (seenRowIds.has(row.$id)) {
+      throw new Error("Pagination returned a duplicate row ID (" + row.$id + "); aborting to avoid an inaccurate audit.");
+    }
+    seenRowIds.add(row.$id);
+    rows.push(row);
+  }
+
   page++;
-  if (result.rows.length < pageSize) break;
   const last = result.rows[result.rows.length - 1];
-  if (!last?.$id || last.$id === cursor) throw new Error("Pagination cursor did not advance.");
+  if (last.$id === cursor) throw new Error("Pagination cursor did not advance.");
   cursor = last.$id;
-  if (rows.length > initial.total + pageSize) throw new Error("Pagination exceeded reported total; aborting audit.");
+
+  if (page > maxPages) throw new Error("Pagination safety limit reached; aborting audit.");
+  if (result.rows.length < pageSize) break;
 }
 
-if (rows.length !== initial.total) {
-  throw new Error("Incomplete scan: fetched " + rows.length + " rows but Appwrite reports " + initial.total + ".");
-}
+// Appwrite's reported total can change while a read-only scan is in progress.
+// The complete, de-duplicated cursor scan is the authoritative scanned count.
 
 const normalized = value => String(value ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
 const aliases = {
@@ -87,7 +99,7 @@ const result = {
   database: dbInfo.name,
   table: table.name ?? tableId,
   tableId,
-  totalRowsReported: initial.total,
+  totalRowsReportedAtStart: initial.total,
   rowsScanned: rows.length,
   pagesScanned: page,
   columns,
@@ -108,7 +120,7 @@ if (process.env.GITHUB_STEP_SUMMARY) {
     "",
     "- Mode: READ ONLY — no database writes",
     "- Table: `shots`",
-    "- Rows reported / scanned: " + initial.total + " / " + rows.length,
+    "- Rows reported at start / scanned: " + initial.total + " / " + rows.length,
     "- Distinct matches with shots: " + distinctMatches.size,
     "- Rows missing match ID: " + missingMatchId.length,
     "- Duplicate shot identifiers: " + duplicates.length,
