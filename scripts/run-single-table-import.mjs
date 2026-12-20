@@ -18,7 +18,9 @@ const FIXTURE_EXCLUSIONS = JSON.parse(readFileSync(new URL("../src/lib/domestic-
 const DAILY_LIMIT = 15000;
 const SAFETY_RESERVE = 1500;
 const HARD_DAILY_CAP = DAILY_LIMIT - SAFETY_RESERVE;
-const RUN_CAP = 3000;
+// A full 2026/27 team-stats pass needs 3,066 match requests; allow headroom for retries.
+// The separate daily hard cap remains 13,500 requests, preserving the 1,500-request reserve.
+const RUN_CAP = 4000;
 // Keep diagnostic runs small. Set MAX_MATCHES=0 only for a deliberate full import.
 const MAX_MATCHES = Math.max(0, Math.floor(Number(envValue("MAX_MATCHES") || 0)));
 const MAX_RETRIES = 3;
