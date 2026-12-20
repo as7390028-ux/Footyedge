@@ -1,0 +1,41 @@
+name: Football Lab shot data audit
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_read_only_audit:
+        description: "Confirm read-only audit of the shots table only"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: football-lab-shot-data-audit
+  cancel-in-progress: false
+
+jobs:
+  audit-shots:
+    if: ${{ inputs.confirm_read_only_audit }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Appwrite SDK
+        run: npm install --no-save node-appwrite@^26.0.0
+      - name: Check audit script syntax
+        run: node --check scripts/audit-shots-data.mjs
+      - name: Audit shots table (read-only)
+        env:
+          APPWRITE_ENDPOINT: ${{ vars.APPWRITE_ENDPOINT }}
+          APPWRITE_PROJECT_ID: ${{ vars.APPWRITE_PROJECT_ID }}
+          APPWRITE_DATABASE_ID: ${{ vars.APPWRITE_DATABASE_ID }}
+          APPWRITE_API_KEY: ${{ secrets.APPWRITE_API_KEY }}
+        run: node scripts/audit-shots-data.mjs
