@@ -30,7 +30,7 @@ on:
           - import_checkpoints
           - model_performance
       max_matches:
-        description: "Maximum matches to process; 0 imports all eligible 2026/27 matches in one run"
+        description: "Maximum matches to process; 0 imports all eligible 2026/27 matches in one run (all finished matches for shots)"
         required: true
         type: number
         default: 0
