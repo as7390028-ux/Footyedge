@@ -1,0 +1,37 @@
+name: Audit PitchAPI raw shot cache coverage
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_read_only_audit:
+        description: "Confirm this workflow only reads raw_api_responses"
+        required: true
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: audit-pitchapi-shot-cache
+  cancel-in-progress: false
+jobs:
+  audit-pitchapi-shot-cache:
+    if: ${{ inputs.confirm_read_only_audit == true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Appwrite SDK
+        run: npm install --no-save node-appwrite@^26.0.0
+      - name: Check audit script syntax
+        run: node --check scripts/audit-pitchapi-shot-cache.mjs
+      - name: Audit cached PitchAPI shot responses (read-only)
+        env:
+          APPWRITE_ENDPOINT: ${{ vars.APPWRITE_ENDPOINT }}
+          APPWRITE_PROJECT_ID: ${{ vars.APPWRITE_PROJECT_ID }}
+          APPWRITE_DATABASE_ID: ${{ vars.APPWRITE_DATABASE_ID }}
+          APPWRITE_API_KEY: ${{ secrets.APPWRITE_API_KEY }}
+        run: node scripts/audit-pitchapi-shot-cache.mjs
