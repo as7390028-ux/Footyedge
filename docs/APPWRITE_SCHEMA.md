@@ -29,7 +29,7 @@ Football Lab is a private **team-based match prediction, fixtures and results** 
 | `match_events` | Goals, cards, substitutions and timeline; player IDs are attribution only |
 | `match_lineups` | Starting XI, substitutes, provider-supplied player display names, shirt numbers, positions, formation and confirmation |
 | `team_match_stats` | Full-match and provider-supplied team statistics |
-| `shots` | Shot coordinates, xG, xGOT, outcome and team; player ID is attribution only |
+| `6b278fa8002bf933cb63` (`shots`) | Shot coordinates, xG, xGOT, outcome and team; player ID is attribution only |
 | `team_season_stats` | Derived 2026/27 team aggregates, recent form and model attack/defence strength inputs |
 | `match_period_stats` | Team-only first-half/second-half or provider-defined periods |
 | `passing_networks` | Team passing network |
