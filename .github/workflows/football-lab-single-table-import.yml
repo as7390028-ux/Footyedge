@@ -30,10 +30,10 @@ on:
           - import_checkpoints
           - model_performance
       max_matches:
-        description: "Diagnostic limit for matches (default 1; set 0 only for a deliberate full import)"
+        description: "Maximum matches to process; 0 imports all eligible 2026/27 matches in one run"
         required: true
         type: number
-        default: 1
+        default: 0
       confirm_production_import:
         description: "Confirm production writes to the selected table only"
         required: true
