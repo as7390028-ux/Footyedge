@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm_read_only_audit:
-        description: "Confirm read-only row-count audit of all 21 production tables"
+        description: "Confirm read-only row-count audit of every table in the Appwrite database"
         required: true
         type: boolean
         default: false
@@ -32,7 +32,7 @@ jobs:
         run: npm install --no-save node-appwrite@^26.0.0
       - name: Check audit script syntax
         run: node --check scripts/audit-appwrite-data-inventory.mjs
-      - name: Count records in every production table (read-only)
+      - name: Discover and count every Appwrite table (read-only)
         env:
           APPWRITE_ENDPOINT: ${{ vars.APPWRITE_ENDPOINT }}
           APPWRITE_PROJECT_ID: ${{ vars.APPWRITE_PROJECT_ID }}
