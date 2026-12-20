@@ -1,0 +1,41 @@
+name: Football Lab team match stats coverage audit
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_read_only_audit:
+        description: "Confirm read-only 2026/27 match-stat coverage audit"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: football-lab-team-stats-coverage-audit
+  cancel-in-progress: false
+
+jobs:
+  audit-team-stats-coverage:
+    if: ${{ inputs.confirm_read_only_audit }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Appwrite SDK
+        run: npm install --no-save node-appwrite@^26.0.0
+      - name: Check audit script syntax
+        run: node --check scripts/audit-team-stats-coverage.mjs
+      - name: Audit finished-match home and away statistics (read-only)
+        env:
+          APPWRITE_ENDPOINT: ${{ vars.APPWRITE_ENDPOINT }}
+          APPWRITE_PROJECT_ID: ${{ vars.APPWRITE_PROJECT_ID }}
+          APPWRITE_DATABASE_ID: ${{ vars.APPWRITE_DATABASE_ID }}
+          APPWRITE_API_KEY: ${{ secrets.APPWRITE_API_KEY }}
+        run: node scripts/audit-team-stats-coverage.mjs
