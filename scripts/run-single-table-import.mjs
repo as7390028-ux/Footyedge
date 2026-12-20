@@ -19,6 +19,8 @@ const DAILY_LIMIT = 15000;
 const SAFETY_RESERVE = 1500;
 const HARD_DAILY_CAP = DAILY_LIMIT - SAFETY_RESERVE;
 const RUN_CAP = 3000;
+// Keep diagnostic runs small. Set MAX_MATCHES=0 only for a deliberate full import.
+const MAX_MATCHES = Math.max(0, Math.floor(Number(envValue("MAX_MATCHES") || 0)));
 const MAX_RETRIES = 3;
 const TIMEOUT_MS = 25000;
 const WRITE_ENABLED = envValue("CONFIRM_PRODUCTION_IMPORT").toLowerCase() === "true";
@@ -485,7 +487,20 @@ async function projectPayload(match,target,endpointKey,result) {
       }
     }
     if (TARGET_TABLE==="team_match_stats" && fullMatchRows===0) {
-      throw new Error("PitchAPI team-stats response contained periods but no recognized full-match period; no team_match_stats rows were written.");
+      const diagnostic = normalizedPeriods.map(period => ({
+        period: period.period,
+        normalized: normalize(period.period),
+        homeMetricGroups: Object.keys(period.homeMetrics || {}),
+        awayMetricGroups: Object.keys(period.awayMetrics || {})
+      }));
+      console.error("TEAM_STATS_PERIOD_DIAGNOSTIC "+JSON.stringify({
+        matchId: match.data.providerId,
+        rawPeriodKeys: Array.isArray(data?.periods) ? [...new Set(data.periods.flatMap(p => p && typeof p === "object" ? Object.keys(p) : []))] : [],
+        periods: diagnostic
+      }));
+      throw new Error("No full-match period recognised. Provider periods observed: "+
+        diagnostic.map(item => JSON.stringify({period:item.period,normalized:item.normalized})).join(", ")+
+        ". No team_match_stats rows were written.");
     }
   }
   if (endpointKey==="lineups") {
@@ -785,6 +800,10 @@ async function enrichMatches(all) {
     if (ap!==bp) return ap-bp;
     return Date.parse(b.match.data.kickoffAt)-Date.parse(a.match.data.kickoffAt);
   });
+  if (MAX_MATCHES > 0 && matches.length > MAX_MATCHES) {
+    matches.length = MAX_MATCHES;
+    console.log("MATCH_LIMIT_APPLIED "+JSON.stringify({maxMatches:MAX_MATCHES,selectedMatches:matches.length}));
+  }
   let enriched=0, skippedByBudget=0;
   for (const entry of matches) {
     completedMatches++;
@@ -972,7 +991,7 @@ async function main() {
     status:errors===0?"success":"failed",mode:"production-write",selectedTable:TARGET_TABLE,season:SEASON,
     existingMatchesLoaded:fixtureResult.total,coreRecordsWritten:0,requestsUsed:runRequests,quotaDay:ledger.day,
     quotaReserved:ledger.reserved,providerRemaining:ledger.observedRemaining,
-    hardDailyCap:HARD_DAILY_CAP,enrichment,derivedStandingRows,inserted,updated,skipped,errors
+    hardDailyCap:HARD_DAILY_CAP,maxMatches:MAX_MATCHES || "all",enrichment,derivedStandingRows,inserted,updated,skipped,errors
   };
   console.log(JSON.stringify(finalReport,null,2));
   // Never let GitHub Actions show a green run when individual endpoint imports failed.
