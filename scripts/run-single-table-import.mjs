@@ -24,8 +24,8 @@ const RUN_CAP = 4000;
 const SHOT_REQUEST_DELAY_MS = 250;
 // Keep diagnostic runs small. Set MAX_MATCHES=0 only for a deliberate full import.
 const MAX_MATCHES = Math.max(0, Math.floor(Number(envValue("MAX_MATCHES") || 0)));
-const MAX_RETRIES = 3;
-const TIMEOUT_MS = 25000;
+const MAX_RETRIES = 5;
+const TIMEOUT_MS = 45000;
 const WRITE_ENABLED = envValue("CONFIRM_PRODUCTION_IMPORT").toLowerCase() === "true";
 const TARGET_TABLE = envValue("TARGET_TABLE");
 const SHOTS_TABLE_ID = envValue("APPWRITE_TABLE_SHOTS") || "6b278fa8002bf933cb63";
@@ -950,6 +950,7 @@ async function main() {
   if (TARGET_TABLE==="shots") {
     // Read existing raw shot cache where available; uncached matches are fetched directly.
     await db.getTable({databaseId:DATABASE_ID,tableId:"raw_api_responses"});
+    await db.getTable({databaseId:DATABASE_ID,tableId:"import_checkpoints"});
   }
   if (TABLE_ENDPOINTS[TARGET_TABLE] || TARGET_TABLE==="standings" ||
       TARGET_TABLE==="team_season_stats") {
@@ -990,11 +991,11 @@ async function main() {
   // The selected table is the only Appwrite write destination.
   monitor("completed","Pipeline reached final reporting.",{fixturesValidated:fixtureResult.total,derivedStandingRows,enrichment:enrichment||{}});
   const finalReport={
-    status:errors===0?"success":"partial_success",mode:"production-write",selectedTable:TARGET_TABLE,season:SEASON,
+    status:enrichment?.skippedByBudget>0?"paused_for_quota_or_run_budget":errors===0?"success":"partial_success",mode:"production-write",selectedTable:TARGET_TABLE,season:SEASON,
     existingMatchesLoaded:fixtureResult.total,coreRecordsWritten:0,requestsUsed:runRequests,quotaDay:ledger.day,
     quotaReserved:ledger.reserved,providerRemaining:ledger.observedRemaining,
     hardDailyCap:HARD_DAILY_CAP,maxMatches:MAX_MATCHES || "all",enrichment,derivedStandingRows,inserted,updated,skipped,errors,
-    warning:errors>0?"Import completed with isolated endpoint/write errors. Successful rows remain saved; inspect failed endpoint logs/checkpoints for targeted recovery.":null
+    warning:enrichment?.skippedByBudget>0?"Import paused safely at its run or daily quota budget. Completed matches are cached and checkpointed; rerun the same shots import to resume without refetching completed matches.":errors>0?"Import completed with isolated endpoint/write errors. Successful rows remain saved; inspect failed endpoint logs/checkpoints for targeted recovery.":null
   };
   console.log(JSON.stringify(finalReport,null,2));
   // Endpoint-level failures remain visible in the report and logs, but do not
