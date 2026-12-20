@@ -39,6 +39,11 @@ on:
         required: true
         type: boolean
         default: false
+      validation_only:
+        description: "Run syntax and parser tests only; do not contact PitchAPI or write to Appwrite"
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -74,7 +79,11 @@ jobs:
         run: node --check scripts/run-single-table-import.mjs
       - name: Validate PitchAPI payload parsers
         run: node --test scripts/pitchapi-payload-normalizers.test.mjs
+      - name: Validation-only mode
+        if: inputs.validation_only == true
+        run: echo "Validation passed. Importer was not started; no PitchAPI requests or Appwrite writes were made."
       - name: Run selected-table production importer
+        if: inputs.validation_only != true
         env:
           TARGET_TABLE: ${{ inputs.target_table }}
           MAX_MATCHES: ${{ inputs.max_matches }}
