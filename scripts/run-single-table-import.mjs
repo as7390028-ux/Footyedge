@@ -21,6 +21,7 @@ const HARD_DAILY_CAP = DAILY_LIMIT - SAFETY_RESERVE;
 // A full 2026/27 team-stats pass needs 3,066 match requests; allow headroom for retries.
 // The separate daily hard cap remains 13,500 requests, preserving the 1,500-request reserve.
 const RUN_CAP = 4000;
+const SHOT_REQUEST_DELAY_MS = 250;
 // Keep diagnostic runs small. Set MAX_MATCHES=0 only for a deliberate full import.
 const MAX_MATCHES = Math.max(0, Math.floor(Number(envValue("MAX_MATCHES") || 0)));
 const MAX_RETRIES = 3;
@@ -833,13 +834,6 @@ async function enrichMatches(all) {
         skipped++;
         continue;
       }
-      // A shots backfill is deliberately cache-only. Missing raw responses are skipped,
-      // never fetched from PitchAPI, so this recovery run consumes no provider quota.
-      if (TARGET_TABLE === "shots" && !cache) {
-        skipped++;
-        console.log("SHOT_RAW_CACHE_MISSING "+JSON.stringify({matchId:entry.match.data.providerId,competition:entry.target.key}));
-        continue;
-      }
       try {
         let result;
         if (cache) {
@@ -847,6 +841,9 @@ async function enrichMatches(all) {
           collectReferenceIds(entry.match,endpoint.key,result);
           skipped++;
         } else {
+          // The shots target now performs a real provider backfill for uncached finished matches.
+          // A small delay smooths the single-run request rate; quota reservations remain enforced.
+          if (TARGET_TABLE === "shots") await sleep(SHOT_REQUEST_DELAY_MS);
           result=await pitchGet(path);
           await savePayload(matchId,endpoint,path,result,entry.match.data.status);
         }
@@ -950,7 +947,7 @@ async function main() {
   // Validate only the selected destination and the existing matches source needed for enrichment.
   await db.getTable({databaseId:DATABASE_ID,tableId:appwriteTableId(TARGET_TABLE)});
   if (TARGET_TABLE==="shots") {
-    // Shots recovery reads previously stored provider responses; it never calls PitchAPI.
+    // Read existing raw shot cache where available; uncached matches are fetched directly.
     await db.getTable({databaseId:DATABASE_ID,tableId:"raw_api_responses"});
   }
   if (TABLE_ENDPOINTS[TARGET_TABLE] || TARGET_TABLE==="standings" ||
