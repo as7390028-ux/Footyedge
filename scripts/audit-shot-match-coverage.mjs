@@ -3,7 +3,7 @@ import { appendFileSync } from "node:fs";
 const endpoint = process.env.APPWRITE_ENDPOINT || "https://sgp.cloud.appwrite.io/v1";
 const projectId = process.env.APPWRITE_PROJECT_ID || "6b24fef5000f5d237cd9";
 const databaseId = process.env.APPWRITE_DATABASE_ID, apiKey = process.env.APPWRITE_API_KEY;
-const season = "2026/27", pageSize = 100, matchesTableId = "matches", shotsTableId = "shots";
+const season = "2026/27", pageSize = 100, matchesTableId = "matches", shotsTableId = process.env.APPWRITE_TABLE_SHOTS || "6b278fa8002bf933cb63";
 if (!databaseId || !apiKey) throw new Error("Missing APPWRITE_DATABASE_ID or APPWRITE_API_KEY.");
 const client = new Client().setEndpoint(endpoint).setProject(projectId).setKey(apiKey);
 const db = new TablesDB(client);
