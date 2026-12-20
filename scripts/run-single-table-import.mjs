@@ -272,10 +272,17 @@ async function pitchGet(path) {
       if (Number.isFinite(limit) && limit>0) ledger.quotaLimit=limit;
       await persistLedger();
       const raw = await response.text();
-      let body;
-      try { body = raw ? JSON.parse(raw) : null; }
-      catch { throw new Error("PitchAPI returned non-JSON for " + path + "."); }
-      if (response.ok) { console.log("PITCHAPI_REQUEST_OK "+JSON.stringify({path,status:response.status,providerRemaining:ledger.observedRemaining})); return body; }
+      if (response.ok) {
+        let body;
+        try { body = raw ? JSON.parse(raw) : null; }
+        catch { throw new Error("PitchAPI returned non-JSON for successful response at " + path + "."); }
+        console.log("PITCHAPI_REQUEST_OK "+JSON.stringify({path,status:response.status,providerRemaining:ledger.observedRemaining}));
+        return body;
+      }
+      // Some upstream/proxy failures (notably HTTP 521) return HTML or an empty
+      // body. Classify the HTTP status before parsing JSON so these are retried.
+      let body = null;
+      try { body = raw ? JSON.parse(raw) : null; } catch {}
       const code = body?.error?.code || "UNKNOWN_ERROR";
       const error = new Error("PitchAPI HTTP " + response.status + " " + code + " at " + path);
       if (code === "DAILY_QUOTA_EXCEEDED") throw new Error("PROVIDER_DAILY_QUOTA_REACHED");
@@ -283,16 +290,23 @@ async function pitchGet(path) {
         error.code = code;
         throw error;
       }
-      if (![408,429,500,502,503,504].includes(response.status) || attempt===MAX_RETRIES) throw error;
+      const retryableStatus = [408,429,500,502,503,504,520,521,522,523,524,525,526,527].includes(response.status);
+      if (!retryableStatus || attempt===MAX_RETRIES) throw error;
       const retry = Number(response.headers.get("retry-after"));
-      await sleep(Number.isFinite(retry) && retry>0 ? Math.min(retry*1000,30000) : Math.min(1000*2**attempt,8000));
+      const delay = Number.isFinite(retry) && retry>0
+        ? Math.min(retry*1000,30000)
+        : Math.min(1000*2**attempt,15000);
+      console.warn("PITCHAPI_RETRY "+JSON.stringify({path,status:response.status,code,attempt:attempt+1,maxAttempts:MAX_RETRIES+1,delayMs:delay}));
+      await sleep(delay);
       lastError = error;
     } catch (error) {
       lastError = error;
       if (["PROVIDER_DAILY_QUOTA_REACHED","RUN_BUDGET_REACHED","DAILY_SAFETY_CAP_REACHED"].includes(error.message)) throw error;
       if (error.code === "ANALYTICS_UNAVAILABLE" || error.code === "HALVES_UNAVAILABLE" || error.code === "RESOURCE_NOT_FOUND") throw error;
-      if (attempt===MAX_RETRIES || !/(fetch failed|timeout|network|socket)/i.test(String(error))) throw error;
-      await sleep(Math.min(1000*2**attempt,8000));
+      if (attempt===MAX_RETRIES || !/(fetch failed|timeout|network|socket|ECONNRESET|ECONNREFUSED|EAI_AGAIN)/i.test(String(error))) throw error;
+      const delay=Math.min(1000*2**attempt,15000);
+      console.warn("PITCHAPI_NETWORK_RETRY "+JSON.stringify({path,attempt:attempt+1,maxAttempts:MAX_RETRIES+1,delayMs:delay,error:String(error).slice(0,300)}));
+      await sleep(delay);
     }
   }
   throw lastError || new Error("PitchAPI request failed.");
