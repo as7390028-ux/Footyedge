@@ -29,6 +29,11 @@ on:
           - live_match_snapshots
           - import_checkpoints
           - model_performance
+      max_matches:
+        description: "Diagnostic limit for matches (default 1; set 0 only for a deliberate full import)"
+        required: true
+        type: number
+        default: 1
       confirm_production_import:
         description: "Confirm production writes to the selected table only"
         required: true
@@ -72,6 +77,7 @@ jobs:
       - name: Run selected-table production importer
         env:
           TARGET_TABLE: ${{ inputs.target_table }}
+          MAX_MATCHES: ${{ inputs.max_matches }}
           CONFIRM_PRODUCTION_IMPORT: ${{ inputs.confirm_production_import }}
           PITCHAPI_API_KEY: ${{ secrets.PITCHAPI_API_KEY }}
           PITCHAPI_BASE_URL: https://api.pitchapi.dev/v1
