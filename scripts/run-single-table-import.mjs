@@ -821,6 +821,7 @@ async function enrichMatches(all) {
     const requiredKeys = TABLE_ENDPOINTS[TARGET_TABLE] || [];
     const selected = endpoints.filter(item => requiredKeys.includes(item.key) &&
       (item.key!=="live-snapshot" || started) &&
+      (item.key!=="shots" || finished) &&
       (finished || started || item.key==="match" || (nearKickoff && item.key==="lineups")));
     for (const endpoint of selected) {
       const path="/matches/"+encodeURIComponent(entry.match.data.providerId)+endpoint.path;
