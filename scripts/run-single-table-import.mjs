@@ -1,7 +1,7 @@
 import { readFileSync, appendFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { Client, Query, TablesDB } from "node-appwrite";
-import { normalizeTeamObjects, normalizeNetworkObjects, normalizeLineupSides, normalizeMatchStats } from "./pitchapi-payload-normalizers.mjs";
+import { normalizeTeamObjects, normalizeNetworkObjects, normalizeLineupSides, normalizeMatchStats, isFullMatchPeriod } from "./pitchapi-payload-normalizers.mjs";
 
 // Strip accidental leading backslashes from GitHub Actions variables before use.
 const envValue = name => String(process.env[name] ?? "").trim().replace(/^\\+/, "");
@@ -466,8 +466,8 @@ async function projectPayload(match,target,endpointKey,result) {
     }
     let fullMatchRows=0;
     for (const item of normalizedPeriods) {
-      const label=normalize(item.period);
-      const isFullMatch=label.includes("full") || label==="match" || label.includes("full match") || label==="total";
+      // PitchAPI labels its aggregate full-match period "All"; halves remain period-level rows.
+      const isFullMatch=isFullMatchPeriod(item.period);
       for (const side of ["home","away"]) {
         const teamId=side==="home" ? (item.homeTeamId || match.home.id) : (item.awayTeamId || match.away.id);
         const metrics=side==="home" ? item.homeMetrics : item.awayMetrics;
