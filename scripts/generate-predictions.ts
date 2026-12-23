@@ -32,6 +32,7 @@ const confirmWrite = process.env.CONFIRM_PREDICTION_WRITE === "true";
 if (!databaseId || !apiKey) {
   throw new Error("Missing APPWRITE_DATABASE_ID or APPWRITE_API_KEY.");
 }
+const requiredDatabaseId: string = databaseId;
 
 const client = new Client().setEndpoint(endpoint).setProject(projectId).setKey(apiKey);
 const tablesDB = new TablesDB(client);
@@ -46,7 +47,7 @@ async function listCompetitionMatches(competitionKey: string): Promise<MatchRow[
       Query.limit(PAGE_SIZE),
       ...(cursor ? [Query.cursorAfter(cursor)] : [])
     ];
-    const page = await tablesDB.listRows({ databaseId, tableId: matchesTableId, queries });
+    const page = await tablesDB.listRows({ databaseId: requiredDatabaseId, tableId: matchesTableId, queries });
     const batch = (page.rows || []) as unknown as MatchRow[];
     rows.push(...batch);
     if (batch.length < PAGE_SIZE) break;
@@ -149,7 +150,7 @@ for (const competition of ALLOWED_COMPETITIONS) {
         }
 
         await tablesDB.createRow({
-          databaseId,
+          databaseId: requiredDatabaseId,
           tableId: predictionsTableId,
           rowId: ID.unique(),
           data: {
