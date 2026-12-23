@@ -168,12 +168,9 @@ for (const competition of ALLOWED_COMPETITIONS) {
           tableId: predictionsTableId,
           rowId: ID.unique(),
           data: {
-            competitionKey: competition.key,
-            season: ACTIVE_SEASON,
             matchId,
-            modelName: MODEL_NAME,
             modelVersion: MODEL_VERSION,
-            probabilities: prediction.forecast.probabilities,
+            probabilities: JSON.stringify(prediction.forecast.probabilities),
             expectedGoals: JSON.stringify({
               home: prediction.expectedHomeGoals,
               away: prediction.expectedAwayGoals,
