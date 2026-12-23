@@ -5,7 +5,12 @@ const APPROVED_ROLE_LABELS = new Set([
   "football-lab-owner",
   "football-lab-admin",
   "football-lab-analyst",
-  "football-lab-viewer"
+  "football-lab-viewer",
+  // Appwrite label input may accept only alphanumeric characters.
+  "owner",
+  "admin",
+  "analyst",
+  "viewer"
 ]);
 
 export default async function PrivateLayout({ children }: Readonly<{ children: React.ReactNode }>) {
