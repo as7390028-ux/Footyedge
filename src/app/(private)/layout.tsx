@@ -8,6 +8,7 @@ const APPROVED_ROLE_LABELS = new Set([
   "football-lab-viewer",
   // Appwrite label input may accept only alphanumeric characters.
   "owner",
+  "Owner",
   "admin",
   "analyst",
   "viewer"
