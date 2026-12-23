@@ -1,0 +1,49 @@
+name: Generate Footyedge predictions
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_prediction_write:
+        description: "Save predictions to Appwrite (leave false for a preview)"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: footyedge-prediction-generation
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install prediction runner dependencies
+        run: npm install --no-save node-appwrite@^26.0.0 tsx
+
+      - name: Validate prediction runner
+        run: npx tsx --version
+
+      - name: Generate predictions
+        env:
+          APPWRITE_ENDPOINT: ${{ vars.APPWRITE_ENDPOINT }}
+          APPWRITE_PROJECT_ID: ${{ vars.APPWRITE_PROJECT_ID }}
+          APPWRITE_DATABASE_ID: ${{ vars.APPWRITE_DATABASE_ID }}
+          APPWRITE_TABLE_MATCHES: ${{ vars.APPWRITE_TABLE_MATCHES }}
+          APPWRITE_TABLE_PREDICTIONS: ${{ vars.APPWRITE_TABLE_PREDICTIONS }}
+          APPWRITE_API_KEY: ${{ secrets.APPWRITE_API_KEY }}
+          CONFIRM_PREDICTION_WRITE: ${{ inputs.confirm_prediction_write }}
+        run: npx tsx scripts/generate-predictions.ts
