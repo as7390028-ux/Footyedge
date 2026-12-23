@@ -95,7 +95,7 @@ for (const competition of ALLOWED_COMPETITIONS) {
     const rows = await listCompetitionMatches(competition.key);
     summary.rowsRead += rows.length;
     for (const row of rows) {
-      const status = (row.status || "blank").trim().toLowerCase().replace(/[\\s-]+/g, "_");
+      const status = (row.status || "blank").trim().toLowerCase().replace(/[\s-]+/g, "_");
       summary.statusCounts[status] = (summary.statusCounts[status] || 0) + 1;
       if (Date.parse(row.kickoffAt || "") > Date.now()) summary.futureMatches += 1;
     }
@@ -123,7 +123,7 @@ for (const competition of ALLOWED_COMPETITIONS) {
     }));
 
     const fixtures = validRows
-      .filter(row => UPCOMING_STATUSES.has((row.status || "").trim().toLowerCase().replace(/[\\s-]+/g, "_")) &&
+      .filter(row => UPCOMING_STATUSES.has((row.status || "").trim().toLowerCase().replace(/[\s-]+/g, "_")) &&
         Date.parse(row.kickoffAt || "") > Date.now())
       .sort((a, b) => Date.parse(a.kickoffAt || "") - Date.parse(b.kickoffAt || ""));
     summary.upcomingFixtures += fixtures.length;
