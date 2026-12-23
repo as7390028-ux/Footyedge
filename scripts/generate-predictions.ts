@@ -156,7 +156,7 @@ for (const competition of ALLOWED_COMPETITIONS) {
             matchId,
             expectedHomeGoals: prediction.expectedHomeGoals,
             expectedAwayGoals: prediction.expectedAwayGoals,
-            probabilities: prediction.forecast.probabilities,
+            probabilities: JSON.stringify(prediction.forecast.probabilities),
             mostLikelyScore: prediction.forecast.mostLikelyScore
           }));
           continue;
@@ -173,12 +173,12 @@ for (const competition of ALLOWED_COMPETITIONS) {
             modelName: MODEL_NAME,
             modelVersion: MODEL_VERSION,
             probabilities: prediction.forecast.probabilities,
-            expectedGoals: {
+            expectedGoals: JSON.stringify({
               home: prediction.expectedHomeGoals,
               away: prediction.expectedAwayGoals,
               mostLikelyScore: prediction.forecast.mostLikelyScore
-            },
-            featureSnapshot: prediction.featureSnapshot,
+            }),
+            featureSnapshot: JSON.stringify(prediction.featureSnapshot),
             generatedAt: new Date().toISOString(),
             methodology: "Venue-split team goals with independent Poisson score model"
           }
