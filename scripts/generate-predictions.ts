@@ -60,7 +60,7 @@ async function listCompetitionMatches(competitionKey: string): Promise<MatchRow[
 
 async function hasExistingPrediction(matchId: string): Promise<boolean> {
   const result = await tablesDB.listRows({
-    databaseId,
+    databaseId: requiredDatabaseId,
     tableId: predictionsTableId,
     queries: [
       Query.equal("matchId", matchId),
