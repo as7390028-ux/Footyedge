@@ -19,7 +19,7 @@ const MODEL_NAME = "footyedge-venue-poisson";
 const MODEL_VERSION = "0.1.0";
 const PAGE_SIZE = 100;
 const MAX_FIXTURES_PER_RUN = 50;
-const UPCOMING_STATUSES = new Set(["scheduled", "upcoming", "not started", "fixture", "timed"]);
+const UPCOMING_STATUSES = new Set(["scheduled", "upcoming", "not_started", "ns", "fixture", "timed", "tbd", "pending"]);
 
 const endpoint = process.env.APPWRITE_ENDPOINT || "https://sgp.cloud.appwrite.io/v1";
 const projectId = process.env.APPWRITE_PROJECT_ID || "6b24fef5000f5d237cd9";
@@ -81,6 +81,11 @@ const summary = {
   previewed: 0,
   skippedExisting: 0,
   skippedInsufficientData: 0,
+  rowsRead: 0,
+  validMatches: 0,
+  futureMatches: 0,
+  upcomingFixtures: 0,
+  statusCounts: {} as Record<string, number>,
   errors: [] as { competitionKey: string; matchId: string; message: string }[]
 };
 
@@ -88,6 +93,12 @@ for (const competition of ALLOWED_COMPETITIONS) {
   if (summary.created + summary.previewed >= MAX_FIXTURES_PER_RUN) break;
   try {
     const rows = await listCompetitionMatches(competition.key);
+    summary.rowsRead += rows.length;
+    for (const row of rows) {
+      const status = (row.status || "blank").trim().toLowerCase().replace(/[\\s-]+/g, "_");
+      summary.statusCounts[status] = (summary.statusCounts[status] || 0) + 1;
+      if (Date.parse(row.kickoffAt || "") > Date.now()) summary.futureMatches += 1;
+    }
     const validRows = rows.filter(row =>
       row.season === ACTIVE_SEASON &&
       row.competitionKey === competition.key &&
@@ -99,6 +110,7 @@ for (const competition of ALLOWED_COMPETITIONS) {
       Number.isFinite(Date.parse(row.kickoffAt))
     );
 
+    summary.validMatches += validRows.length;
     const trainingMatches: CompletedMatch[] = validRows.map(row => ({
       competitionKey: competition.key,
       season: row.season || "",
@@ -111,9 +123,10 @@ for (const competition of ALLOWED_COMPETITIONS) {
     }));
 
     const fixtures = validRows
-      .filter(row => UPCOMING_STATUSES.has((row.status || "").trim().toLowerCase()) &&
+      .filter(row => UPCOMING_STATUSES.has((row.status || "").trim().toLowerCase().replace(/[\\s-]+/g, "_")) &&
         Date.parse(row.kickoffAt || "") > Date.now())
       .sort((a, b) => Date.parse(a.kickoffAt || "") - Date.parse(b.kickoffAt || ""));
+    summary.upcomingFixtures += fixtures.length;
 
     for (const fixture of fixtures) {
       if (summary.created + summary.previewed >= MAX_FIXTURES_PER_RUN) break;
