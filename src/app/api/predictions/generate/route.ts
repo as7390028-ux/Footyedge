@@ -144,7 +144,8 @@ export async function POST(request: NextRequest) {
               Query.limit(100)
             ]
           });
-          if ((existing.rows || []).some((row: { modelVersion?: string }) => row.modelVersion === MODEL_VERSION)) {
+          const existingRows = (existing.rows || []) as unknown as { modelVersion?: string }[];
+          if (existingRows.some(row => row.modelVersion === MODEL_VERSION)) {
             skippedExisting += 1;
             continue;
           }
