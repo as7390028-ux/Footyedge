@@ -70,6 +70,7 @@ async function hasExistingPrediction(matchId: string): Promise<boolean> {
   return (result.rows || []).length > 0;
 }
 
+async function main() {
 const summary = {
   season: ACTIVE_SEASON,
   modelName: MODEL_NAME,
@@ -205,3 +206,10 @@ if (process.env.GITHUB_STEP_SUMMARY) {
   ].join("\n") + "\n");
 }
 if (summary.errors.length > 0) process.exitCode = 1;
+
+}
+
+main().catch(error => {
+  console.error("PREDICTION_RUN_FATAL", error instanceof Error ? error.message : error);
+  process.exitCode = 1;
+});
