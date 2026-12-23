@@ -142,11 +142,10 @@ export async function POST(request: NextRequest) {
             tableId: predictionsTableId,
             queries: [
               Query.equal("matchId", matchId),
-              Query.equal("modelVersion", MODEL_VERSION),
-              Query.limit(1)
+              Query.limit(100)
             ]
           });
-          if ((existing.rows || []).length > 0) {
+          if ((existing.rows || []).some((row: { modelVersion?: string }) => row.modelVersion === MODEL_VERSION)) {
             skippedExisting += 1;
             continue;
           }
