@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Query } from "node-appwrite";
 import {
-  ALLOWED_COMPETITIONS, ACTIVE_SEASON
+  ALLOWED_COMPETITIONS, ACTIVE_SEASON, isQuarantinedMatchId
 } from "@/lib/competitions";
 import {
   canWrite, getAuthenticatedMember, getTablesDB, ID, resolveTableId
@@ -107,12 +107,11 @@ export async function POST(request: NextRequest) {
         row.season === ACTIVE_SEASON &&
         row.competitionKey === competition.key &&
         typeof row.providerId === "string" &&
+        !isQuarantinedMatchId(row.providerId) &&
         typeof row.homeTeamId === "string" &&
         typeof row.awayTeamId === "string" &&
         typeof row.kickoffAt === "string" &&
-        !Number.isNaN(Date.parse(row.kickoffAt)) &&
-        !["super-lig", "saudi-pro-league"].includes(competition.key) ||
-        (competition.key !== "super-lig" && competition.key !== "saudi-pro-league")
+        !Number.isNaN(Date.parse(row.kickoffAt))
       );
 
       const trainingMatches: CompletedMatch[] = validRows.map(row => ({
@@ -152,7 +151,9 @@ export async function POST(request: NextRequest) {
             continue;
           }
 
-          const prediction = predictMatchFromResults(trainingMatches, {
+          const fixtureKickoff = Date.parse(fixture.kickoffAt || "");
+          const preMatchTraining = trainingMatches.filter(match => Date.parse(match.kickoffAt) < fixtureKickoff);
+          const prediction = predictMatchFromResults(preMatchTraining, {
             competitionKey: competition.key,
             season: ACTIVE_SEASON,
             homeTeamId: fixture.homeTeamId as string,
