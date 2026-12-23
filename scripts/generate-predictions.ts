@@ -18,7 +18,6 @@ type MatchRow = {
 const MODEL_NAME = "footyedge-venue-poisson";
 const MODEL_VERSION = "0.1.0";
 const PAGE_SIZE = 100;
-const MAX_FIXTURES_PER_COMPETITION_PER_RUN = 50;
 const UPCOMING_STATUSES = new Set(["scheduled", "upcoming", "not_started", "ns", "fixture", "timed", "tbd", "pending"]);
 
 const endpoint = process.env.APPWRITE_ENDPOINT || "https://sgp.cloud.appwrite.io/v1";
@@ -90,7 +89,6 @@ const summary = {
 };
 
 for (const competition of ALLOWED_COMPETITIONS) {
-  let competitionProcessed = 0;
   try {
     const rows = await listCompetitionMatches(competition.key);
     summary.rowsRead += rows.length;
@@ -129,7 +127,6 @@ for (const competition of ALLOWED_COMPETITIONS) {
     summary.upcomingFixtures += fixtures.length;
 
     for (const fixture of fixtures) {
-      if (competitionProcessed >= MAX_FIXTURES_PER_COMPETITION_PER_RUN) break;
       const matchId = fixture.providerId as string;
       try {
         if (await hasExistingPrediction(matchId)) {
@@ -151,7 +148,6 @@ for (const competition of ALLOWED_COMPETITIONS) {
 
         if (!confirmWrite) {
           summary.previewed += 1;
-          competitionProcessed += 1;
           console.log("PREDICTION_PREVIEW", JSON.stringify({
             competitionKey: competition.key,
             matchId,
@@ -182,7 +178,6 @@ for (const competition of ALLOWED_COMPETITIONS) {
           }
         });
         summary.created += 1;
-        competitionProcessed += 1;
         console.log("PREDICTION_CREATED", JSON.stringify({ competitionKey: competition.key, matchId }));
       } catch (error) {
         summary.errors.push({
