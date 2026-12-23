@@ -1,0 +1,222 @@
+import { NextRequest, NextResponse } from "next/server";
+import { Query } from "node-appwrite";
+import {
+  ALLOWED_COMPETITIONS, ACTIVE_SEASON
+} from "@/lib/competitions";
+import {
+  canWrite, getAuthenticatedMember, getTablesDB, ID, resolveTableId
+} from "@/lib/appwrite/tablesdb";
+import { predictMatchFromResults, type CompletedMatch } from "@/lib/predictions/team-goals";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+const MODEL_NAME = "footyedge-venue-poisson";
+const MODEL_VERSION = "0.1.0";
+const MAX_FIXTURES_PER_RUN = 50;
+const PAGE_SIZE = 100;
+const UPCOMING_STATUSES = new Set(["scheduled", "upcoming", "not started", "fixture", "timed"]);
+
+type MatchRow = {
+  $id: string;
+  providerId?: string;
+  competitionKey?: string;
+  season?: string;
+  homeTeamId?: string;
+  awayTeamId?: string;
+  kickoffAt?: string;
+  status?: string;
+  homeScore?: number;
+  awayScore?: number;
+};
+
+function jsonError(message: string, status: number) {
+  return NextResponse.json({ ok: false, error: message }, { status });
+}
+
+async function listAllMatches(
+  tablesDB: ReturnType<typeof getTablesDB>["tablesDB"],
+  databaseId: string,
+  tableId: string,
+  competitionKey: string
+): Promise<MatchRow[]> {
+  const rows: MatchRow[] = [];
+  let cursor: string | undefined;
+  while (true) {
+    const queries = [
+      Query.equal("season", ACTIVE_SEASON),
+      Query.equal("competitionKey", competitionKey),
+      Query.limit(PAGE_SIZE),
+      ...(cursor ? [Query.cursorAfter(cursor)] : [])
+    ];
+    const page = await tablesDB.listRows({ databaseId, tableId, queries });
+    const batch = (page.rows || []) as unknown as MatchRow[];
+    rows.push(...batch);
+    if (batch.length < PAGE_SIZE) break;
+    cursor = batch[batch.length - 1].$id;
+    if (!cursor) throw new Error("Match pagination stopped because the last row had no ID.");
+  }
+  return rows;
+}
+
+export async function POST(request: NextRequest) {
+  const member = await getAuthenticatedMember();
+  if (!member) return jsonError("Authentication and approved membership are required.", 401);
+  if (!canWrite(member.role)) return jsonError("Only the owner or administrator can generate predictions.", 403);
+
+  let requestedCompetition: string | null = null;
+  try {
+    const raw = await request.text();
+    if (raw.length > 4096) return jsonError("Request body is too large.", 413);
+    if (raw.trim()) {
+      const body = JSON.parse(raw) as { competitionKey?: unknown };
+      if (body.competitionKey !== undefined) {
+        if (typeof body.competitionKey !== "string" ||
+            !ALLOWED_COMPETITIONS.some(item => item.key === body.competitionKey)) {
+          return jsonError("competitionKey must be one of the 11 approved competitions.", 400);
+        }
+        requestedCompetition = body.competitionKey;
+      }
+    }
+  } catch {
+    return jsonError("Request body must be valid JSON.", 400);
+  }
+
+  const matchesTableId = resolveTableId("matches");
+  const predictionsTableId = resolveTableId("prediction_runs");
+  if (!matchesTableId || !predictionsTableId) return jsonError("Required Appwrite tables are not configured.", 500);
+
+  try {
+    const { tablesDB, databaseId } = getTablesDB();
+    const competitions = requestedCompetition
+      ? ALLOWED_COMPETITIONS.filter(item => item.key === requestedCompetition)
+      : ALLOWED_COMPETITIONS;
+
+    let created = 0;
+    let skippedExisting = 0;
+    let skippedInsufficientData = 0;
+    let skippedInvalidFixture = 0;
+    const errors: { competitionKey: string; matchId: string; message: string }[] = [];
+    const generated: { competitionKey: string; matchId: string; homeTeamId: string; awayTeamId: string }[] = [];
+
+    for (const competition of competitions) {
+      if (created >= MAX_FIXTURES_PER_RUN) break;
+      const rows = await listAllMatches(tablesDB, databaseId, matchesTableId, competition.key);
+      const now = Date.now();
+      const validRows = rows.filter(row =>
+        row.season === ACTIVE_SEASON &&
+        row.competitionKey === competition.key &&
+        typeof row.providerId === "string" &&
+        typeof row.homeTeamId === "string" &&
+        typeof row.awayTeamId === "string" &&
+        typeof row.kickoffAt === "string" &&
+        !Number.isNaN(Date.parse(row.kickoffAt)) &&
+        !["super-lig", "saudi-pro-league"].includes(competition.key) ||
+        (competition.key !== "super-lig" && competition.key !== "saudi-pro-league")
+      );
+
+      const trainingMatches: CompletedMatch[] = validRows.map(row => ({
+        competitionKey: competition.key,
+        season: row.season || "",
+        kickoffAt: row.kickoffAt || "",
+        status: row.status || "",
+        homeTeamId: row.homeTeamId || "",
+        awayTeamId: row.awayTeamId || "",
+        homeScore: Number.isInteger(row.homeScore) ? row.homeScore as number : null,
+        awayScore: Number.isInteger(row.awayScore) ? row.awayScore as number : null
+      }));
+
+      const fixtures = validRows
+        .filter(row => {
+          const status = (row.status || "").trim().toLowerCase();
+          const kickoff = Date.parse(row.kickoffAt || "");
+          return UPCOMING_STATUSES.has(status) && Number.isFinite(kickoff) && kickoff > now;
+        })
+        .sort((a, b) => Date.parse(a.kickoffAt || "") - Date.parse(b.kickoffAt || ""));
+
+      for (const fixture of fixtures) {
+        if (created >= MAX_FIXTURES_PER_RUN) break;
+        const matchId = fixture.providerId as string;
+        try {
+          const existing = await tablesDB.listRows({
+            databaseId,
+            tableId: predictionsTableId,
+            queries: [
+              Query.equal("matchId", matchId),
+              Query.equal("modelVersion", MODEL_VERSION),
+              Query.limit(1)
+            ]
+          });
+          if ((existing.rows || []).length > 0) {
+            skippedExisting += 1;
+            continue;
+          }
+
+          const prediction = predictMatchFromResults(trainingMatches, {
+            competitionKey: competition.key,
+            season: ACTIVE_SEASON,
+            homeTeamId: fixture.homeTeamId as string,
+            awayTeamId: fixture.awayTeamId as string
+          });
+          if (!prediction) {
+            skippedInsufficientData += 1;
+            continue;
+          }
+
+          const expectedGoals = {
+            home: prediction.expectedHomeGoals,
+            away: prediction.expectedAwayGoals,
+            mostLikelyScore: prediction.forecast.mostLikelyScore
+          };
+          await tablesDB.createRow({
+            databaseId,
+            tableId: predictionsTableId,
+            rowId: ID.unique(),
+            data: {
+              competitionKey: competition.key,
+              season: ACTIVE_SEASON,
+              matchId,
+              modelName: MODEL_NAME,
+              modelVersion: MODEL_VERSION,
+              probabilities: prediction.forecast.probabilities,
+              expectedGoals,
+              featureSnapshot: prediction.featureSnapshot,
+              generatedAt: new Date().toISOString(),
+              methodology: "Venue-split team goals with independent Poisson score model"
+            }
+          });
+          created += 1;
+          generated.push({
+            competitionKey: competition.key,
+            matchId,
+            homeTeamId: prediction.homeTeamId,
+            awayTeamId: prediction.awayTeamId
+          });
+        } catch (error) {
+          errors.push({
+            competitionKey: competition.key,
+            matchId,
+            message: error instanceof Error ? error.message : "Unknown prediction write error."
+          });
+        }
+      }
+    }
+
+    return NextResponse.json({
+      ok: true,
+      season: ACTIVE_SEASON,
+      modelName: MODEL_NAME,
+      modelVersion: MODEL_VERSION,
+      maxFixturesPerRun: MAX_FIXTURES_PER_RUN,
+      created,
+      skippedExisting,
+      skippedInsufficientData,
+      skippedInvalidFixture,
+      errors,
+      generated
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Prediction generation failed.";
+    return jsonError(message, 500);
+  }
+}
