@@ -95,7 +95,6 @@ export async function POST(request: NextRequest) {
     let created = 0;
     let skippedExisting = 0;
     let skippedInsufficientData = 0;
-    let skippedInvalidFixture = 0;
     const errors: { competitionKey: string; matchId: string; message: string }[] = [];
     const generated: { competitionKey: string; matchId: string; homeTeamId: string; awayTeamId: string }[] = [];
 
@@ -211,7 +210,6 @@ export async function POST(request: NextRequest) {
       created,
       skippedExisting,
       skippedInsufficientData,
-      skippedInvalidFixture,
       errors,
       generated
     });
