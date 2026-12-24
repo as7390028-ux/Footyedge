@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Activity, ArrowUpRight, BarChart3, Bell, CalendarDays,
   ChevronDown, CircleHelp, Command, Filter, Flag, Gauge,
@@ -49,7 +49,36 @@ function EmptyPanel({ title, detail }: { title: string; detail: string }) {
   return <div className="empty-panel"><div className="empty-icon"><Activity size={18}/></div><p className="empty-title">{title}</p><p className="empty-copy">{detail}</p></div>;
 }
 
+type DashboardSummary = {
+  season: string; competitions: number; matches: number; liveMatches: number;
+  upcomingFixtures: number; completedMatches: number; teams: number;
+  predictions: number; lastUpdatedAt: string | null;
+};
+
 export default function DashboardPage() {
+  const [summary, setSummary] = useState<DashboardSummary | null>(null);
+  const [summaryLoading, setSummaryLoading] = useState(true);
+  const [summaryError, setSummaryError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    const loadSummary = async () => {
+      try {
+        const response = await fetch("/api/dashboard/summary", { credentials: "same-origin", cache: "no-store" });
+        const payload = await response.json();
+        if (!response.ok || !payload.ok) throw new Error(payload.error || "Dashboard data could not be loaded.");
+        if (mounted) { setSummary(payload.summary as DashboardSummary); setSummaryError(null); }
+      } catch (error) {
+        if (mounted) setSummaryError(error instanceof Error ? error.message : "Dashboard data could not be loaded.");
+      } finally {
+        if (mounted) setSummaryLoading(false);
+      }
+    };
+    void loadSummary();
+    const interval = setInterval(loadSummary, 10 * 60 * 1000);
+    return () => { mounted = false; clearInterval(interval); };
+  }, []);
+
   const [active, setActive] = useState("Overview");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [query] = useState("");
@@ -137,14 +166,17 @@ export default function DashboardPage() {
 
           {active === "Overview" ? <>
             <section className="stat-grid">
-              <article className="stat-card"><div className="stat-top"><span>LIVE MATCHES</span><Activity size={16}/></div><div className="stat-value">—</div><div className="stat-foot"><span className="muted-status">Awaiting provider sync</span></div></article>
-              <article className="stat-card"><div className="stat-top"><span>FIXTURES INDEXED</span><CalendarDays size={16}/></div><div className="stat-value">—</div><div className="stat-foot"><span className="muted-status">No production data connected</span></div></article>
-              <article className="stat-card"><div className="stat-top"><span>TEAMS COVERED</span><ShieldCheck size={16}/></div><div className="stat-value">—</div><div className="stat-foot"><span className="muted-status">Awaiting approved feed</span></div></article>
-              <article className="stat-card"><div className="stat-top"><span>DATA FRESHNESS</span><Gauge size={16}/></div><div className="stat-value stat-value-small">NOT SYNCED</div><div className="stat-foot"><span className="muted-status">Last successful sync: —</span></div></article>
+              <article className="stat-card"><div className="stat-top"><span>LIVE MATCHES</span><Activity size={16}/></div><div className="stat-value">{summaryLoading ? "…" : summary ? summary.liveMatches.toLocaleString() : "—"}</div><div className="stat-foot"><span className="muted-status">Current live status</span></div></article>
+              <article className="stat-card"><div className="stat-top"><span>UPCOMING FIXTURES</span><CalendarDays size={16}/></div><div className="stat-value">{summaryLoading ? "…" : summary ? summary.upcomingFixtures.toLocaleString() : "—"}</div><div className="stat-foot"><span className="muted-status">Scheduled in 2026/27</span></div></article>
+              <article className="stat-card"><div className="stat-top"><span>TEAMS COVERED</span><ShieldCheck size={16}/></div><div className="stat-value">{summaryLoading ? "…" : summary ? summary.teams.toLocaleString() : "—"}</div><div className="stat-foot"><span className="muted-status">Teams in Appwrite</span></div></article>
+              <article className="stat-card"><div className="stat-top"><span>MATCH RECORDS</span><Flag size={16}/></div><div className="stat-value">{summaryLoading ? "…" : summary ? summary.matches.toLocaleString() : "—"}</div><div className="stat-foot"><span className="muted-status">{summary?.completedMatches.toLocaleString() ?? "—"} completed</span></div></article>
+              <article className="stat-card"><div className="stat-top"><span>PREDICTIONS</span><Gauge size={16}/></div><div className="stat-value">{summaryLoading ? "…" : summary ? summary.predictions.toLocaleString() : "—"}</div><div className="stat-foot"><span className="muted-status">Stored prediction records</span></div></article>
             </section>
+            {summaryError && <div className="prediction-alert prediction-alert-error">Dashboard data unavailable: {summaryError}</div>}
+            {summary && <div className="data-refresh-note"><span className="connection-dot"/> Appwrite connected · {summary.competitions} approved competitions · refreshed every 10 minutes{summary.lastUpdatedAt ? " · latest match update " + new Date(summary.lastUpdatedAt).toLocaleString() : ""}</div>}
 
             <section className="overview-grid">
-              <article className="panel panel-main"><div className="panel-header"><div><div className="panel-kicker">MATCH CENTRE</div><h2>Match activity</h2><p>Live and scheduled coverage across approved competitions.</p></div><button className="text-button" onClick={() => setActive("Live centre")}>View live centre <ArrowUpRight size={14}/></button></div><EmptyPanel title="No match feed connected" detail="Live scores and fixture records will appear here after the PitchAPI connection, season mapping and database import are verified."/></article>
+              <article className="panel panel-main"><div className="panel-header"><div><div className="panel-kicker">MATCH CENTRE</div><h2>Match activity</h2><p>Live and scheduled coverage across approved competitions.</p></div><button className="text-button" onClick={() => setActive("Live centre")}>View live centre <ArrowUpRight size={14}/></button></div><div className="activity-summary"><div><strong>{summary?.upcomingFixtures.toLocaleString() ?? "—"}</strong><span>Upcoming fixtures</span></div><div><strong>{summary?.completedMatches.toLocaleString() ?? "—"}</strong><span>Completed results</span></div><div><strong>{summary?.matches.toLocaleString() ?? "—"}</strong><span>Total match records</span></div></div></article>
               <article className="panel"><div className="panel-header"><div><div className="panel-kicker">COMPETITION SCOPE</div><h2>Approved coverage</h2><p>Production data allowlist.</p></div><Flag size={17}/></div><div className="competition-list">{competitions.map((c,i)=><div className="competition-row" key={c}><span className="competition-index">{String(i+1).padStart(2,"0")}</span><span>{c}</span><span className="scope-check">IN SCOPE</span></div>)}</div></article>
             </section>
 
