@@ -111,7 +111,7 @@ export async function GET(request: NextRequest) {
       ];
       lines.push(values.map(csvCell).join(","));
     }
-    const csv = "\\uFEFF" + lines.join("\\r\\n");
+    const csv = "\uFEFF" + lines.join("\r\n");
     const filename = requestedCompetition ? "footyedge-2026-27-" + requestedCompetition + "-match-report.csv" : "footyedge-2026-27-match-report.csv";
     return new NextResponse(csv, {
       status: 200,
