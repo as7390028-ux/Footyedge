@@ -30,11 +30,6 @@ export async function GET(request: NextRequest, context: { params: Promise<{ tab
     return jsonError("This data table is restricted to administrators.", 403);
   }
 
-  const requestedCompetition = request.nextUrl.searchParams.get("competitionKey");
-  if (requestedCompetition === "super-lig" || requestedCompetition === "saudi-pro-league") {
-    return jsonError("This competition is temporarily quarantined pending official 2026/27 fixture reconciliation.", 423);
-  }
-
   try {
     const { tablesDB, databaseId } = getTablesDB();
     const queries = buildListQueries(target.table, request.nextUrl.searchParams);
