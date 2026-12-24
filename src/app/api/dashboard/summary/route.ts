@@ -35,7 +35,7 @@ export async function GET() {
 
   try {
     const { tablesDB, databaseId } = getTablesDB();
-    const summary = {
+    const teamIds = new Set<string>();\n    const summary = {
       season: ACTIVE_SEASON,
       competitions: ALLOWED_COMPETITIONS.length,
       matches: 0,
@@ -66,7 +66,7 @@ export async function GET() {
           if (LIVE_STATUSES.has(status)) summary.liveMatches += 1;
           if (UPCOMING_STATUSES.has(status) && row.kickoffAt && Date.parse(row.kickoffAt) > Date.now()) summary.upcomingFixtures += 1;
           if (FINISHED_STATUSES.has(status)) summary.completedMatches += 1;
-          if (row.homeTeamId) summary.teams = summary.teams;
+          if (row.homeTeamId) teamIds.add(row.homeTeamId);\n          if (row.awayTeamId) teamIds.add(row.awayTeamId);
           if (row.$updatedAt && (!summary.lastUpdatedAt || Date.parse(row.$updatedAt) > Date.parse(summary.lastUpdatedAt))) {
             summary.lastUpdatedAt = row.$updatedAt;
           }
@@ -77,12 +77,27 @@ export async function GET() {
       }
     }
 
-    const [teamsResult, predictionsResult] = await Promise.all([
-      tablesDB.listRows({ databaseId, tableId: teamsTableId, queries: [Query.limit(1)] }),
-      tablesDB.listRows({ databaseId, tableId: predictionsTableId, queries: [Query.limit(1)] })
-    ]);
-    summary.teams = teamsResult.total;
-    summary.predictions = predictionsResult.total;
+    summary.teams = teamIds.size;
+
+    for (const competition of ALLOWED_COMPETITIONS) {
+      let cursor: string | undefined;
+      while (true) {
+        const queries = [
+          Query.equal("season", ACTIVE_SEASON),
+          Query.equal("competitionKey", competition.key),
+          Query.limit(100),
+          ...(cursor ? [Query.cursorAfter(cursor)] : [])
+        ];
+        const page = await tablesDB.listRows({ databaseId, tableId: predictionsTableId, queries });
+        const rows = page.rows || [];
+        summary.predictions += rows.filter((row: Record<string, unknown>) =>
+          row.season === ACTIVE_SEASON && row.competitionKey === competition.key
+        ).length;
+        if (rows.length < 100) break;
+        cursor = rows[rows.length - 1]?.$id;
+        if (!cursor) throw new Error("Prediction pagination stopped because the last row had no ID.");
+      }
+    }
 
     return NextResponse.json({ ok: true, summary });
   } catch (error) {
