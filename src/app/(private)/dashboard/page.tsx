@@ -128,10 +128,10 @@ export default function DashboardPage() {
       <aside className={`sidebar ${mobileOpen ? "sidebar-open" : ""}`}>
         <div className="brand-row">
           <div className="brand-mark">F<span>.</span></div>
-          <div><div className="brand-name">FOOTBALL LAB</div><div className="brand-sub">MATCH PREDICTIONS & RESULTS</div></div>
+          <div><div className="brand-name">FOOTYEDGE</div><div className="brand-sub">MATCH PREDICTIONS & RESULTS</div></div>
           <button className="icon-button mobile-close" onClick={() => setMobileOpen(false)} aria-label="Close menu"><X size={17}/></button>
         </div>
-        <div className="workspace-switch"><div className="workspace-avatar">FL</div><div className="workspace-meta"><strong>Private workspace</strong><span>2026/27 season</span></div><ChevronDown size={14}/></div>
+        <div className="workspace-switch"><div className="workspace-avatar">FE</div><div className="workspace-meta"><strong>Private workspace</strong><span>2026/27 season</span></div><ChevronDown size={14}/></div>
         <nav className="side-nav">
           {navGroups.map((group) => <div className="nav-group" key={group.label}>
             <div className="nav-label">{group.label}</div>
@@ -158,7 +158,7 @@ export default function DashboardPage() {
 
         <div className="content-wrap">
           <div className="page-heading">
-            <div><div className="eyebrow">MATCH PREDICTION PLATFORM <span>•</span> 2026/27</div><h1>{active === "Overview" ? "Command centre" : active}</h1><p>{active === "Overview" ? "Upcoming fixtures, statistical match predictions and verified results." : descriptions[active] || "Manage your private Football Lab workspace."}</p></div>
+            <div><div className="eyebrow">MATCH PREDICTION PLATFORM <span>•</span> 2026/27</div><h1>{active === "Overview" ? "Command centre" : active}</h1><p>{active === "Overview" ? "Upcoming fixtures, statistical match predictions and verified results." : descriptions[active] || "Manage your private Footyedge workspace."}</p></div>
             <div className="heading-actions"><button className="secondary-button" onClick={() => setShowFilters(!showFilters)}><Filter size={15}/> Filters</button><button className="primary-button" onClick={() => setActive("Predictions")}><Command size={15}/> View predictions</button></div>
           </div>
 
@@ -182,19 +182,19 @@ export default function DashboardPage() {
 
             <section className="lower-grid">
               <article className="panel"><div className="panel-header"><div><div className="panel-kicker">DATA OPERATIONS</div><h2>Ingestion health</h2><p>Provider requests, processing and data quality.</p></div><BarChart3 size={17}/></div><div className="health-row"><div><span className="health-label">PitchAPI connection</span><strong>Not verified</strong></div><span className="health-badge">PENDING</span></div><div className="health-row"><div><span className="health-label">Appwrite TablesDB</span><strong>Not configured</strong></div><span className="health-badge">PENDING</span></div><div className="health-row"><div><span className="health-label">Last import</span><strong>—</strong></div><span className="health-badge">NO DATA</span></div></article>
-              <article className="panel"><div className="panel-header"><div><div className="panel-kicker">PREDICTION ENGINE</div><h2>Prediction monitoring</h2><p>Transparent, non-wagering statistical forecasts.</p></div><Sparkles size={17}/></div><EmptyPanel title="Model not yet calibrated" detail="Forecasts remain disabled until a verified dataset and validation baseline are available."/></article>
+              <article className="panel"><div className="panel-header"><div><div className="panel-kicker">PREDICTION ENGINE</div><h2>Prediction monitoring</h2><p>Transparent, non-wagering statistical forecasts.</p></div><Sparkles size={17}/></div><EmptyPanel title="Forecast records available" detail={`${summary?.predictions.toLocaleString() ?? "—"} prediction records are stored for the active season. Model calibration and accuracy reporting are the next validation step.`}/></article>
             </section>
           </> : active === "Predictions" ? <section className="panel full-panel">
             <div className="panel-header"><div><div className="panel-kicker">MODEL: VENUE-SPLIT POISSON · VERSION 0.1.0</div><h2>Generate match predictions</h2><p>Forecasts upcoming 2026/27 fixtures using completed results before each fixture kickoff.</p></div><Gauge size={17}/></div>
             <div className="prediction-controls"><div><span className="health-label">Competition scope</span><strong>{selectedCompetition}</strong></div><button className="primary-button" onClick={generatePredictions} disabled={generating}><Sparkles size={15}/>{generating ? "Generating…" : "Generate predictions"}</button></div>
-            <p className="prediction-note">Owner/admin access required. Up to 50 fixtures per run. Existing forecasts are skipped. Statistical estimates are not guarantees.</p>
+            <p className="prediction-note">Owner/admin access required. Existing forecasts are skipped. Statistical estimates are not guarantees.</p>
             {predictionError && <div className="prediction-alert prediction-alert-error">{predictionError}</div>}
             {predictionResult && <><div className="prediction-result-grid"><div><strong>{predictionResult.created}</strong><span>Created</span></div><div><strong>{predictionResult.skippedExisting}</strong><span>Already existed</span></div><div><strong>{predictionResult.skippedInsufficientData}</strong><span>Insufficient history</span></div><div><strong>{predictionResult.errors.length}</strong><span>Errors</span></div></div>
               {predictionResult.errors.length > 0 && <div className="prediction-alert prediction-alert-error">{predictionResult.errors.slice(0,5).map((item,index) => <p key={item.matchId + "-" + index}>{item.competitionKey} · {item.matchId}: {item.message}</p>)}</div>}
               {predictionResult.created === 0 && predictionResult.errors.length === 0 && <div className="prediction-alert">No new forecasts were created. Upcoming fixtures may not have enough completed home/away history.</div>}</>}
           </section> : active === "Competitions" ? <section className="panel full-panel"><div className="panel-header"><div><div className="panel-kicker">2026/27 PRODUCTION SCOPE</div><h2>Approved competitions</h2><p>Only these competitions may be imported and displayed.</p></div><span className="count-pill">11 COMPETITIONS</span></div><div className="competition-grid">{filteredCompetitions.map((c,i)=><div className="competition-tile" key={c}><span>{String(i+1).padStart(2,"0")}</span><strong>{c}</strong><small>2026/27 · Approved</small></div>)}</div></section> : <section className="panel full-panel"><div className="panel-header"><div><div className="panel-kicker">FOOTBALL LAB MODULE</div><h2>{active}</h2><p>{descriptions[active] || "Workspace configuration and access controls."}</p></div><span className="count-pill">2026/27 ONLY</span></div><EmptyPanel title={active === "Predictions" ? "Predictions are not enabled yet" : "Module awaiting verified data"} detail={active === "Predictions" ? "Match predictions will appear only after the model is trained and validated on approved 2026/27 data. Every forecast will show probabilities and uncertainty; predictions are estimates, not guarantees." : "This module will populate when the approved 2026/27 PitchAPI data has been imported, validated and stored. No placeholder match statistics or predictions are being fabricated."}/></section>}
 
-          <footer className="footer-note"><span>FOOTBALL LAB <b>·</b> PRIVATE ANALYTICS</span><span><LockKeyhole size={12}/> ACCESS RESTRICTED <b>·</b> DATA SCOPE: 2026/27</span></footer>
+          <footer className="footer-note"><span>FOOTYEDGE <b>·</b> PRIVATE ANALYTICS</span><span><LockKeyhole size={12}/> ACCESS RESTRICTED <b>·</b> DATA SCOPE: 2026/27</span></footer>
         </div>
       </main>
     </div>
