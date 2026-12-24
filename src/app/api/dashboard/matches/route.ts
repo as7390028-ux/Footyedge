@@ -61,7 +61,7 @@ export async function GET(request: NextRequest) {
         for (const row of rows) {
           if (row.season !== ACTIVE_SEASON || row.competitionKey !== competition.key) continue;
           if (row.providerId && isQuarantinedMatchId(row.providerId)) continue;
-          const status = (row.status || "").trim().toLowerCase().replace(/\\s+/g, " ");
+          const status = (row.status || "").trim().toLowerCase().replace(/\s+/g, " ");
           const kickoff = Date.parse(row.kickoffAt || "");
           if (requestedView === "live" && !LIVE.has(status)) continue;
           if (requestedView === "upcoming" && (!UPCOMING.has(status) || !Number.isFinite(kickoff) || kickoff <= Date.now())) continue;
