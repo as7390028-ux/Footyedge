@@ -49,14 +49,14 @@ function EmptyPanel({ title, detail }: { title: string; detail: string }) {
   return <div className="empty-panel"><div className="empty-icon"><Activity size={18}/></div><p className="empty-title">{title}</p><p className="empty-copy">{detail}</p></div>;
 }
 
-type DashboardSummary = {
+type MatchRecord = { $id: string; providerId?: string; competitionKey?: string; competitionName: string; homeTeamId?: string; awayTeamId?: string; kickoffAt?: string; status?: string; homeScore?: number; awayScore?: number; };\n\ntype DashboardSummary = {
   season: string; competitions: number; matches: number; liveMatches: number;
   upcomingFixtures: number; completedMatches: number; teams: number;
   predictions: number; lastUpdatedAt: string | null;
 };
 
 export default function DashboardPage() {
-  const [summary, setSummary] = useState<DashboardSummary | null>(null);
+  const [matchRecords, setMatchRecords] = useState<MatchRecord[]>([]);\n  const [matchLoading, setMatchLoading] = useState(false);\n  const [matchError, setMatchError] = useState<string | null>(null);\n  const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [summaryLoading, setSummaryLoading] = useState(true);
   const [summaryError, setSummaryError] = useState<string | null>(null);
 
@@ -90,6 +90,32 @@ export default function DashboardPage() {
     errors: { competitionKey: string; matchId: string; message: string }[];
   } | null>(null);
   const [predictionError, setPredictionError] = useState<string | null>(null);
+  const matchView = active === "Live centre" ? "live" : active === "Fixtures & results" ? "upcoming" : null;
+
+  useEffect(() => {
+    if (!matchView) return;
+    let mounted = true;
+    const loadMatches = async () => {
+      setMatchLoading(true);
+      setMatchError(null);
+      try {
+        const selectedKey = competitionKeys[selectedCompetition];
+        const params = new URLSearchParams({ view: matchView, limit: "100" });
+        if (selectedKey) params.set("competitionKey", selectedKey);
+        const response = await fetch("/api/dashboard/matches?" + params.toString(), { credentials: "same-origin", cache: "no-store" });
+        const payload = await response.json();
+        if (!response.ok || !payload.ok) throw new Error(payload.error || "Match records could not be loaded.");
+        if (mounted) setMatchRecords(Array.isArray(payload.matches) ? payload.matches as MatchRecord[] : []);
+      } catch (error) {
+        if (mounted) setMatchError(error instanceof Error ? error.message : "Match records could not be loaded.");
+      } finally {
+        if (mounted) setMatchLoading(false);
+      }
+    };
+    void loadMatches();
+    return () => { mounted = false; };
+  }, [active, selectedCompetition]);
+
 
   const competitionKeys: Record<string, string> = {
     "Premier League": "premier-league", "La Liga": "la-liga",
@@ -164,7 +190,17 @@ export default function DashboardPage() {
 
           {showFilters && <div className="filter-bar"><div className="filter-title"><SlidersHorizontal size={15}/> DATA FILTERS</div><select value={selectedCompetition} onChange={(e) => setSelectedCompetition(e.target.value)}><option>All approved competitions</option>{competitions.map(c => <option key={c}>{c}</option>)}</select><span>Season locked to 2026/27</span></div>}
 
-          {active === "Overview" ? <>
+          {matchView ? <section className="panel full-panel">
+            <div className="panel-header"><div><div className="panel-kicker">LIVE DATABASE MATCH RECORDS</div><h2>{active === "Live centre" ? "Live matches" : "Upcoming fixtures"}</h2><p>Verified 2026/27 records from the approved competitions.</p></div><span className="count-pill">{matchRecords.length} SHOWN</span></div>
+            {matchLoading && <div className="empty-panel"><p className="empty-copy">Loading match records…</p></div>}
+            {matchError && <div className="prediction-alert prediction-alert-error">{matchError}</div>}
+            {!matchLoading && !matchError && matchRecords.length === 0 && <EmptyPanel title="No matching records" detail={active === "Live centre" ? "No matches currently have a recognised live status." : "No upcoming fixtures match this filter. Completed Conference League matchdays are not treated as upcoming fixtures."}/>}
+            {matchRecords.length > 0 && <div className="match-list">{matchRecords.map((match) => <div className="match-row" key={match.$id}>
+              <div className="match-meta"><span>{match.competitionName}</span><span>{match.kickoffAt ? new Date(match.kickoffAt).toLocaleString() : "Kickoff unavailable"}</span></div>
+              <div className="match-teams"><strong>{match.homeTeamId || "Home team"}</strong><span className="match-score">{Number.isInteger(match.homeScore) ? match.homeScore : "—"} : {Number.isInteger(match.awayScore) ? match.awayScore : "—"}</span><strong>{match.awayTeamId || "Away team"}</strong></div>
+              <div className="match-status">{(match.status || "Status unavailable").replace(/_/g, " ").toUpperCase()}</div>
+            </div>)}</div>}
+          </section> : active === "Overview" ? <>
             <section className="stat-grid">
               <article className="stat-card"><div className="stat-top"><span>LIVE MATCHES</span><Activity size={16}/></div><div className="stat-value">{summaryLoading ? "…" : summary ? summary.liveMatches.toLocaleString() : "—"}</div><div className="stat-foot"><span className="muted-status">Current live status</span></div></article>
               <article className="stat-card"><div className="stat-top"><span>UPCOMING FIXTURES</span><CalendarDays size={16}/></div><div className="stat-value">{summaryLoading ? "…" : summary ? summary.upcomingFixtures.toLocaleString() : "—"}</div><div className="stat-foot"><span className="muted-status">Scheduled in 2026/27</span></div></article>
