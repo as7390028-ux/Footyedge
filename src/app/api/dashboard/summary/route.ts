@@ -35,6 +35,7 @@ export async function GET() {
   try {
     const { tablesDB, databaseId } = getTablesDB();
     const teamIds = new Set<string>();
+    const matchIds = new Set<string>();
     const summary = {
       season: ACTIVE_SEASON,
       competitions: ALLOWED_COMPETITIONS.length,
@@ -62,6 +63,7 @@ export async function GET() {
           if (row.season !== ACTIVE_SEASON || row.competitionKey !== competition.key) continue;
           if (row.providerId && isQuarantinedMatchId(row.providerId)) continue;
           summary.matches += 1;
+          if (row.providerId) matchIds.add(row.providerId);
           const status = (row.status || "").trim().toLowerCase().replace(/\s+/g, " ");
           if (LIVE_STATUSES.has(status)) summary.liveMatches += 1;
           if (UPCOMING_STATUSES.has(status) && row.kickoffAt && Date.parse(row.kickoffAt) > Date.now()) summary.upcomingFixtures += 1;
@@ -80,24 +82,20 @@ export async function GET() {
 
     summary.teams = teamIds.size;
 
-    for (const competition of ALLOWED_COMPETITIONS) {
-      let cursor: string | undefined;
-      while (true) {
-        const queries = [
-          Query.equal("season", ACTIVE_SEASON),
-          Query.equal("competitionKey", competition.key),
-          Query.limit(100),
-          ...(cursor ? [Query.cursorAfter(cursor)] : [])
-        ];
-        const page = await tablesDB.listRows({ databaseId, tableId: predictionsTableId, queries });
-        const rows = page.rows || [];
-        summary.predictions += rows.filter((row: Record<string, unknown>) =>
-          row.season === ACTIVE_SEASON && row.competitionKey === competition.key
-        ).length;
-        if (rows.length < 100) break;
-        cursor = rows[rows.length - 1]?.$id;
-        if (!cursor) throw new Error("Prediction pagination stopped because the last row had no ID.");
-      }
+    let predictionCursor: string | undefined;
+    while (true) {
+      const queries = [
+        Query.limit(100),
+        ...(predictionCursor ? [Query.cursorAfter(predictionCursor)] : [])
+      ];
+      const page = await tablesDB.listRows({ databaseId, tableId: predictionsTableId, queries });
+      const rows = page.rows || [];
+      summary.predictions += rows.filter((row: Record<string, unknown>) =>
+        typeof row.matchId === "string" && matchIds.has(row.matchId)
+      ).length;
+      if (rows.length < 100) break;
+      predictionCursor = rows[rows.length - 1]?.$id;
+      if (!predictionCursor) throw new Error("Prediction pagination stopped because the last row had no ID.");
     }
 
     return NextResponse.json({ ok: true, summary });
