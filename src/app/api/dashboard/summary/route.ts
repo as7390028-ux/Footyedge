@@ -1,0 +1,92 @@
+import { NextResponse } from "next/server";
+import { Query } from "node-appwrite";
+import { ALLOWED_COMPETITIONS, ACTIVE_SEASON, isQuarantinedMatchId } from "@/lib/competitions";
+import { getAuthenticatedMember, getTablesDB, resolveTableId } from "@/lib/appwrite/tablesdb";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+type MatchRow = {
+  $id: string;
+  providerId?: string;
+  season?: string;
+  competitionKey?: string;
+  homeTeamId?: string;
+  awayTeamId?: string;
+  kickoffAt?: string;
+  status?: string;
+  $updatedAt?: string;
+};
+
+const LIVE_STATUSES = new Set(["live", "in_play", "in play", "1h", "2h", "ht", "half_time", "halftime", "extra_time", "penalties"]);
+const UPCOMING_STATUSES = new Set(["scheduled", "upcoming", "not started", "fixture", "timed"]);
+const FINISHED_STATUSES = new Set(["finished", "full_time", "ft", "completed", "after_extra_time", "after_penalties"]);
+
+export async function GET() {
+  const member = await getAuthenticatedMember();
+  if (!member) return NextResponse.json({ ok: false, error: "Authentication and approved membership are required." }, { status: 401 });
+
+  const matchesTableId = resolveTableId("matches");
+  const teamsTableId = resolveTableId("teams");
+  const predictionsTableId = resolveTableId("prediction_runs");
+  if (!matchesTableId || !teamsTableId || !predictionsTableId) {
+    return NextResponse.json({ ok: false, error: "Dashboard tables are not configured." }, { status: 500 });
+  }
+
+  try {
+    const { tablesDB, databaseId } = getTablesDB();
+    const summary = {
+      season: ACTIVE_SEASON,
+      competitions: ALLOWED_COMPETITIONS.length,
+      matches: 0,
+      liveMatches: 0,
+      upcomingFixtures: 0,
+      completedMatches: 0,
+      teams: 0,
+      predictions: 0,
+      lastUpdatedAt: null as string | null
+    };
+
+    for (const competition of ALLOWED_COMPETITIONS) {
+      let cursor: string | undefined;
+      while (true) {
+        const queries = [
+          Query.equal("season", ACTIVE_SEASON),
+          Query.equal("competitionKey", competition.key),
+          Query.limit(100),
+          ...(cursor ? [Query.cursorAfter(cursor)] : [])
+        ];
+        const page = await tablesDB.listRows({ databaseId, tableId: matchesTableId, queries });
+        const rows = (page.rows || []) as unknown as MatchRow[];
+        for (const row of rows) {
+          if (row.season !== ACTIVE_SEASON || row.competitionKey !== competition.key) continue;
+          if (row.providerId && isQuarantinedMatchId(row.providerId)) continue;
+          summary.matches += 1;
+          const status = (row.status || "").trim().toLowerCase().replace(/\\s+/g, " ");
+          if (LIVE_STATUSES.has(status)) summary.liveMatches += 1;
+          if (UPCOMING_STATUSES.has(status) && row.kickoffAt && Date.parse(row.kickoffAt) > Date.now()) summary.upcomingFixtures += 1;
+          if (FINISHED_STATUSES.has(status)) summary.completedMatches += 1;
+          if (row.homeTeamId) summary.teams = summary.teams;
+          if (row.$updatedAt && (!summary.lastUpdatedAt || Date.parse(row.$updatedAt) > Date.parse(summary.lastUpdatedAt))) {
+            summary.lastUpdatedAt = row.$updatedAt;
+          }
+        }
+        if (rows.length < 100) break;
+        cursor = rows[rows.length - 1]?.$id;
+        if (!cursor) throw new Error("Match pagination stopped because the last row had no ID.");
+      }
+    }
+
+    const [teamsResult, predictionsResult] = await Promise.all([
+      tablesDB.listRows({ databaseId, tableId: teamsTableId, queries: [Query.limit(1)] }),
+      tablesDB.listRows({ databaseId, tableId: predictionsTableId, queries: [Query.limit(1)] })
+    ]);
+    summary.teams = teamsResult.total;
+    summary.predictions = predictionsResult.total;
+
+    return NextResponse.json({ ok: true, summary });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Unable to load dashboard summary.";
+    return NextResponse.json({ ok: false, error: message }, { status: 500 });
+  }
+}
