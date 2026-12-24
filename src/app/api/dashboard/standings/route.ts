@@ -58,7 +58,7 @@ export async function GET(request: NextRequest) {
       for (const match of rows) {
         if (match.season !== ACTIVE_SEASON || match.competitionKey !== competition.key) continue;
         if (match.providerId && isQuarantinedMatchId(match.providerId)) continue;
-        const status = (match.status || "").trim().toLowerCase().replace(/[\\s_-]+/g, " ");
+        const status = (match.status || "").trim().toLowerCase().replace(/[\s_-]+/g, " ");
         if (!FINISHED.has(status) || !Number.isInteger(match.homeScore) || !Number.isInteger(match.awayScore) ||
             !match.homeTeamId || !match.awayTeamId || match.homeTeamId === match.awayTeamId) continue;
         const home = ensure(match.homeTeamId);
