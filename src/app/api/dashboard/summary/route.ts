@@ -27,9 +27,8 @@ export async function GET() {
   if (!member) return NextResponse.json({ ok: false, error: "Authentication and approved membership are required." }, { status: 401 });
 
   const matchesTableId = resolveTableId("matches");
-  const teamsTableId = resolveTableId("teams");
   const predictionsTableId = resolveTableId("prediction_runs");
-  if (!matchesTableId || !teamsTableId || !predictionsTableId) {
+  if (!matchesTableId || !predictionsTableId) {
     return NextResponse.json({ ok: false, error: "Dashboard tables are not configured." }, { status: 500 });
   }
 
