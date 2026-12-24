@@ -57,3 +57,7 @@ button{cursor:pointer}
 .match-score{font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;color:#eee;white-space:nowrap}
 .match-status{margin-top:7px;color:#777;font-size:7px;letter-spacing:.1em}
 @media(max-width:700px){.match-meta{font-size:7px}.match-teams{gap:7px}.match-teams strong{font-size:9px}.match-score{font-size:11px}}
+
+.match-view-tabs{display:flex;gap:7px;margin-top:18px;border-bottom:1px solid #292929;padding-bottom:10px}
+.match-view-tabs button{padding:8px 11px;background:#151515;border:1px solid #303030;border-radius:5px;color:#999;font-size:9px}
+.match-view-tabs button.match-tab-active{background:#eee;border-color:#eee;color:#111;font-weight:700}
