@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   Activity, ArrowUpRight, BarChart3, Bell, CalendarDays,
-  ChevronDown, CircleHelp, Command, Filter, Flag, Gauge,
+  ChevronDown, CircleHelp, Command, Download, Filter, Flag, Gauge,
   LayoutDashboard, LockKeyhole, Menu, Settings2, ShieldCheck,
   SlidersHorizontal, Sparkles, Target, X
 } from "lucide-react";
@@ -276,7 +276,7 @@ export default function DashboardPage() {
           {showFilters && <div className="filter-bar"><div className="filter-title"><SlidersHorizontal size={15}/> DATA FILTERS</div><select value={selectedCompetition} onChange={(e) => setSelectedCompetition(e.target.value)}><option>All approved competitions</option>{competitions.map(c => <option key={c}>{c}</option>)}</select><span>Season locked to 2026/27</span></div>}
 
           {matchView ? <section className="panel full-panel">
-            <div className="panel-header"><div><div className="panel-kicker">LIVE DATABASE MATCH RECORDS</div><h2>{active === "Live centre" ? "Live matches" : fixtureMode === "upcoming" ? "Upcoming fixtures" : "Completed results"}</h2><p>Verified 2026/27 records from the approved competitions.</p></div><span className="count-pill">{matchRecords.length} SHOWN</span></div>
+            <div className="panel-header"><div><div className="panel-kicker">LIVE DATABASE MATCH RECORDS</div><h2>{active === "Live centre" ? "Live matches" : fixtureMode === "upcoming" ? "Upcoming fixtures" : "Completed results"}</h2><p>Verified 2026/27 records from the approved competitions.</p></div><div className="heading-actions"><a className="secondary-button" href={selectedCompetitionKey ? "/api/dashboard/report?competitionKey=" + encodeURIComponent(selectedCompetitionKey) : "/api/dashboard/report"}><Download size={15}/> Export match report</a><span className="count-pill">{matchRecords.length} SHOWN</span></div></div>
             {active === "Fixtures & results" && <div className="match-view-tabs"><button className={fixtureMode === "upcoming" ? "match-tab-active" : ""} onClick={() => setFixtureMode("upcoming")}>Upcoming fixtures</button><button className={fixtureMode === "results" ? "match-tab-active" : ""} onClick={() => setFixtureMode("results")}>Completed results</button></div>}
             {matchLoading && <div className="empty-panel"><p className="empty-copy">Loading match records…</p></div>}
             {matchError && <div className="prediction-alert prediction-alert-error">{matchError}</div>}
