@@ -89,6 +89,17 @@ export default function DashboardPage() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [query] = useState("");
   const [selectedCompetition, setSelectedCompetition] = useState("All approved competitions");
+  const competitionKeys: Record<string, string> = {
+    "Premier League": "premier-league", "La Liga": "la-liga",
+    "Bundesliga": "bundesliga", "Serie A": "serie-a", "Ligue 1": "ligue-1",
+    "UEFA Champions League": "uefa-champions-league",
+    "UEFA Europa League": "uefa-europa-league",
+    "UEFA Conference League": "uefa-conference-league",
+    "Süper Lig": "super-lig", "Eredivisie": "eredivisie",
+    "Saudi Pro League": "saudi-pro-league"
+  };
+
+  const selectedCompetitionKey = competitionKeys[selectedCompetition];
   const [showFilters, setShowFilters] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [predictionResult, setPredictionResult] = useState<{
@@ -105,7 +116,7 @@ export default function DashboardPage() {
       setMatchLoading(true);
       setMatchError(null);
       try {
-        const selectedKey = competitionKeys[selectedCompetition];
+        const selectedKey = selectedCompetitionKey;
         const params = new URLSearchParams({ view: matchView, limit: "100" });
         if (selectedKey) params.set("competitionKey", selectedKey);
         const response = await fetch("/api/dashboard/matches?" + params.toString(), { credentials: "same-origin", cache: "no-store" });
@@ -120,18 +131,8 @@ export default function DashboardPage() {
     };
     void loadMatches();
     return () => { mounted = false; };
-  }, [active, selectedCompetition, fixtureMode]);
+  }, [active, selectedCompetitionKey, fixtureMode, matchView]);
 
-
-  const competitionKeys: Record<string, string> = {
-    "Premier League": "premier-league", "La Liga": "la-liga",
-    "Bundesliga": "bundesliga", "Serie A": "serie-a", "Ligue 1": "ligue-1",
-    "UEFA Champions League": "uefa-champions-league",
-    "UEFA Europa League": "uefa-europa-league",
-    "UEFA Conference League": "uefa-conference-league",
-    "Süper Lig": "super-lig", "Eredivisie": "eredivisie",
-    "Saudi Pro League": "saudi-pro-league"
-  };
 
   async function generatePredictions() {
     setGenerating(true); setPredictionError(null); setPredictionResult(null);
