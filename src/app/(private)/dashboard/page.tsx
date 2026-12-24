@@ -120,7 +120,7 @@ export default function DashboardPage() {
     };
     void loadMatches();
     return () => { mounted = false; };
-  }, [active, selectedCompetition]);
+  }, [active, selectedCompetition, fixtureMode]);
 
 
   const competitionKeys: Record<string, string> = {
