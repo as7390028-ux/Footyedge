@@ -1,0 +1,92 @@
+import { NextRequest, NextResponse } from "next/server";
+import { Query } from "node-appwrite";
+import { ALLOWED_COMPETITIONS, ACTIVE_SEASON, isQuarantinedMatchId } from "@/lib/competitions";
+import { getAuthenticatedMember, getTablesDB, resolveTableId } from "@/lib/appwrite/tablesdb";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+type MatchRow = {
+  $id: string;
+  providerId?: string;
+  season?: string;
+  competitionKey?: string;
+  homeTeamId?: string;
+  awayTeamId?: string;
+  kickoffAt?: string;
+  status?: string;
+  homeScore?: number;
+  awayScore?: number;
+};
+
+const LIVE = new Set(["live", "in_play", "in play", "1h", "2h", "ht", "half_time", "halftime", "extra_time", "penalties"]);
+const FINISHED = new Set(["finished", "full_time", "ft", "completed", "after_extra_time", "after_penalties"]);
+const UPCOMING = new Set(["scheduled", "upcoming", "not started", "fixture", "timed"]);
+
+export async function GET(request: NextRequest) {
+  const member = await getAuthenticatedMember();
+  if (!member) return NextResponse.json({ ok: false, error: "Authentication and approved membership are required." }, { status: 401 });
+
+  const tableId = resolveTableId("matches");
+  if (!tableId) return NextResponse.json({ ok: false, error: "Matches table is not configured." }, { status: 500 });
+
+  const requestedView = request.nextUrl.searchParams.get("view") || "all";
+  if (!["all", "live", "upcoming", "results"].includes(requestedView)) {
+    return NextResponse.json({ ok: false, error: "view must be all, live, upcoming or results." }, { status: 400 });
+  }
+
+  const requestedCompetition = request.nextUrl.searchParams.get("competitionKey");
+  if (requestedCompetition && !ALLOWED_COMPETITIONS.some(item => item.key === requestedCompetition)) {
+    return NextResponse.json({ ok: false, error: "Competition is outside the approved 2026/27 scope." }, { status: 400 });
+  }
+
+  try {
+    const { tablesDB, databaseId } = getTablesDB();
+    const competitions = requestedCompetition
+      ? ALLOWED_COMPETITIONS.filter(item => item.key === requestedCompetition)
+      : ALLOWED_COMPETITIONS;
+    const matches: (MatchRow & { competitionName: string })[] = [];
+
+    for (const competition of competitions) {
+      let cursor: string | undefined;
+      while (true) {
+        const queries = [
+          Query.equal("season", ACTIVE_SEASON),
+          Query.equal("competitionKey", competition.key),
+          Query.limit(100),
+          ...(cursor ? [Query.cursorAfter(cursor)] : [])
+        ];
+        const page = await tablesDB.listRows({ databaseId, tableId, queries });
+        const rows = (page.rows || []) as unknown as MatchRow[];
+        for (const row of rows) {
+          if (row.season !== ACTIVE_SEASON || row.competitionKey !== competition.key) continue;
+          if (row.providerId && isQuarantinedMatchId(row.providerId)) continue;
+          const status = (row.status || "").trim().toLowerCase().replace(/\\s+/g, " ");
+          const kickoff = Date.parse(row.kickoffAt || "");
+          if (requestedView === "live" && !LIVE.has(status)) continue;
+          if (requestedView === "upcoming" && (!UPCOMING.has(status) || !Number.isFinite(kickoff) || kickoff <= Date.now())) continue;
+          if (requestedView === "results" && !FINISHED.has(status)) continue;
+          matches.push({ ...row, competitionName: competition.name });
+        }
+        if (rows.length < 100) break;
+        cursor = rows[rows.length - 1]?.$id;
+        if (!cursor) throw new Error("Match pagination stopped because the last row had no ID.");
+      }
+    }
+
+    matches.sort((a, b) => {
+      const aTime = Date.parse(a.kickoffAt || "");
+      const bTime = Date.parse(b.kickoffAt || "");
+      const direction = requestedView === "results" ? -1 : 1;
+      return (Number.isFinite(aTime) ? aTime : 0) > (Number.isFinite(bTime) ? bTime : 0) ? direction :
+        (Number.isFinite(aTime) ? aTime : 0) < (Number.isFinite(bTime) ? bTime : 0) ? -direction : 0;
+    });
+
+    const limitValue = Number(request.nextUrl.searchParams.get("limit") || 50);
+    const limit = Number.isFinite(limitValue) ? Math.min(100, Math.max(1, Math.floor(limitValue))) : 50;
+    return NextResponse.json({ ok: true, season: ACTIVE_SEASON, view: requestedView, total: matches.length, matches: matches.slice(0, limit) });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Unable to load match records.";
+    return NextResponse.json({ ok: false, error: message }, { status: 500 });
+  }
+}
