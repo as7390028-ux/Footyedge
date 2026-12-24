@@ -64,6 +64,19 @@ interface StandingRow {
   points: number;
 }
 
+interface PredictionView {
+  id: string;
+  matchId: string;
+  modelVersion: string;
+  generatedAt: string | null;
+  competitionKey: string;
+  kickoffAt: string | null;
+  homeTeamName: string;
+  awayTeamName: string;
+  probabilities: { homeWin?: number; draw?: number; awayWin?: number } | null;
+  expectedGoals: { home?: number; away?: number; mostLikelyScore?: { homeGoals: number; awayGoals: number } } | null;
+}
+
 type DashboardSummary = {
   season: string; competitions: number; matches: number; liveMatches: number;
   upcomingFixtures: number; completedMatches: number; teams: number;
@@ -78,6 +91,9 @@ export default function DashboardPage() {
   const [standings, setStandings] = useState<StandingRow[]>([]);
   const [standingsLoading, setStandingsLoading] = useState(false);
   const [standingsError, setStandingsError] = useState<string | null>(null);
+  const [predictionRows, setPredictionRows] = useState<PredictionView[]>([]);
+  const [predictionRowsLoading, setPredictionRowsLoading] = useState(false);
+  const [predictionRowsError, setPredictionRowsError] = useState<string | null>(null);
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [summaryLoading, setSummaryLoading] = useState(true);
   const [summaryError, setSummaryError] = useState<string | null>(null);
@@ -151,6 +167,27 @@ export default function DashboardPage() {
 
 
   useEffect(() => {
+    if (active !== "Predictions") return;
+    let mounted = true;
+    const loadPredictionRows = async () => {
+      setPredictionRowsLoading(true);
+      setPredictionRowsError(null);
+      try {
+        const response = await fetch("/api/dashboard/predictions", { credentials: "same-origin", cache: "no-store" });
+        const payload = await response.json();
+        if (!response.ok || !payload.ok) throw new Error(payload.error || "Stored predictions could not be loaded.");
+        if (mounted) setPredictionRows(Array.isArray(payload.predictions) ? payload.predictions as PredictionView[] : []);
+      } catch (error) {
+        if (mounted) setPredictionRowsError(error instanceof Error ? error.message : "Stored predictions could not be loaded.");
+      } finally {
+        if (mounted) setPredictionRowsLoading(false);
+      }
+    };
+    void loadPredictionRows();
+    return () => { mounted = false; };
+  }, [active]);
+
+  useEffect(() => {
     if (active !== "Competitions") return;
     let mounted = true;
     const loadStandings = async () => {
@@ -184,6 +221,9 @@ export default function DashboardPage() {
       const payload = await response.json();
       if (!response.ok || !payload.ok) throw new Error(payload.error || ("Prediction generation failed (HTTP " + response.status + ")."));
       setPredictionResult({ created: Number(payload.created) || 0, skippedExisting: Number(payload.skippedExisting) || 0, skippedInsufficientData: Number(payload.skippedInsufficientData) || 0, errors: Array.isArray(payload.errors) ? payload.errors : [] });
+      const listing = await fetch("/api/dashboard/predictions", { credentials: "same-origin", cache: "no-store" });
+      const listingPayload = await listing.json();
+      if (listing.ok && listingPayload.ok && Array.isArray(listingPayload.predictions)) setPredictionRows(listingPayload.predictions as PredictionView[]);
     } catch (error) { setPredictionError(error instanceof Error ? error.message : "Could not generate predictions."); }
     finally { setGenerating(false); }
   }
@@ -274,7 +314,18 @@ export default function DashboardPage() {
             {predictionResult && <><div className="prediction-result-grid"><div><strong>{predictionResult.created}</strong><span>Created</span></div><div><strong>{predictionResult.skippedExisting}</strong><span>Already existed</span></div><div><strong>{predictionResult.skippedInsufficientData}</strong><span>Insufficient history</span></div><div><strong>{predictionResult.errors.length}</strong><span>Errors</span></div></div>
               {predictionResult.errors.length > 0 && <div className="prediction-alert prediction-alert-error">{predictionResult.errors.slice(0,5).map((item,index) => <p key={item.matchId + "-" + index}>{item.competitionKey} · {item.matchId}: {item.message}</p>)}</div>}
               {predictionResult.created === 0 && predictionResult.errors.length === 0 && <div className="prediction-alert">No new forecasts were created. Upcoming fixtures may not have enough completed home/away history.</div>}</>}
-          </section> : active === "Competitions" ? <section className="panel full-panel"><div className="panel-header"><div><div className="panel-kicker">2026/27 LEAGUE TABLE</div><h2>{selectedCompetition === "All approved competitions" ? "Premier League" : selectedCompetition}</h2><p>Calculated from completed, verified match scores. Three points for a win.</p></div><span className="count-pill">{standings.length} TEAMS</span></div>
+          </section>
+            <section className="panel full-panel prediction-list-panel">
+              <div className="panel-header"><div><div className="panel-kicker">SAVED MODEL OUTPUT</div><h2>Recent match forecasts</h2><p>Stored probabilities and expected goals from the current statistical model.</p></div><span className="count-pill">{predictionRows.length} SHOWN</span></div>
+              {predictionRowsLoading && <div className="empty-panel"><p className="empty-copy">Loading stored forecasts…</p></div>}
+              {predictionRowsError && <div className="prediction-alert prediction-alert-error">{predictionRowsError}</div>}
+              {!predictionRowsLoading && !predictionRowsError && predictionRows.length === 0 && <EmptyPanel title="No stored forecasts yet" detail="Generate predictions above. Forecasts appear here after successful Appwrite writes."/>}
+              {predictionRows.length > 0 && <div className="forecast-list">{predictionRows.map(row => <article className="forecast-row" key={row.id}>
+                <div className="forecast-heading"><span>{row.competitionKey.replace(/-/g, " ").toUpperCase()}</span><span>{row.kickoffAt ? new Date(row.kickoffAt).toLocaleString() : "Kickoff unavailable"}</span></div>
+                <div className="forecast-teams"><strong>{row.homeTeamName}</strong><span>{row.expectedGoals && Number.isFinite(row.expectedGoals.home) ? row.expectedGoals.home?.toFixed(2) : "—"} : {row.expectedGoals && Number.isFinite(row.expectedGoals.away) ? row.expectedGoals.away?.toFixed(2) : "—"}</span><strong>{row.awayTeamName}</strong></div>
+                <div className="forecast-probabilities"><span>Home {row.probabilities?.homeWin !== undefined ? (row.probabilities.homeWin * 100).toFixed(1) + "%" : "—"}</span><span>Draw {row.probabilities?.draw !== undefined ? (row.probabilities.draw * 100).toFixed(1) + "%" : "—"}</span><span>Away {row.probabilities?.awayWin !== undefined ? (row.probabilities.awayWin * 100).toFixed(1) + "%" : "—"}</span></div>
+              </article>)}</div>}
+            </section> : active === "Competitions" ? <section className="panel full-panel"><div className="panel-header"><div><div className="panel-kicker">2026/27 LEAGUE TABLE</div><h2>{selectedCompetition === "All approved competitions" ? "Premier League" : selectedCompetition}</h2><p>Calculated from completed, verified match scores. Three points for a win.</p></div><span className="count-pill">{standings.length} TEAMS</span></div>
             {standingsLoading && <div className="empty-panel"><p className="empty-copy">Calculating standings…</p></div>}
             {standingsError && <div className="prediction-alert prediction-alert-error">{standingsError}</div>}
             {!standingsLoading && !standingsError && standings.length === 0 && <EmptyPanel title="No completed results yet" detail="The table will populate when completed 2026/27 match scores are available for this competition."/>}
