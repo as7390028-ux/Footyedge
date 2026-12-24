@@ -34,11 +34,11 @@ function parseMetrics(value: unknown): Record<string, unknown> {
   } catch { return {}; }
 }
 function normalize(value: unknown): string {
-  return String(value ?? "").trim().toLowerCase().replace(/[\\s_-]+/g, " ");
+  return String(value ?? "").trim().toLowerCase().replace(/[\s_-]+/g, " ");
 }
 function csvCell(value: unknown): string {
   let text = value === null || value === undefined ? "" : typeof value === "object" ? JSON.stringify(value) : String(value);
-  if (/^[=+@\\-\\t\\r]/.test(text)) text = "'" + text;
+  if (/^[=+@\-\t\r]/.test(text)) text = "'" + text;
   return '"' + text.replace(/"/g, '""') + '"';
 }
 
