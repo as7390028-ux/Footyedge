@@ -49,7 +49,7 @@ function EmptyPanel({ title, detail }: { title: string; detail: string }) {
   return <div className="empty-panel"><div className="empty-icon"><Activity size={18}/></div><p className="empty-title">{title}</p><p className="empty-copy">{detail}</p></div>;
 }
 
-type MatchRecord = { $id: string; providerId?: string; competitionKey?: string; competitionName: string; homeTeamId?: string; awayTeamId?: string; kickoffAt?: string; status?: string; homeScore?: number; awayScore?: number; };
+type MatchRecord = { $id: string; providerId?: string; competitionKey?: string; competitionName: string; homeTeamId?: string; awayTeamId?: string; homeTeamName?: string; awayTeamName?: string; kickoffAt?: string; status?: string; homeScore?: number; awayScore?: number; };
 
 interface StandingRow {
   teamId: string;
@@ -283,7 +283,7 @@ export default function DashboardPage() {
             {!matchLoading && !matchError && matchRecords.length === 0 && <EmptyPanel title="No matching records" detail={active === "Live centre" ? "No matches currently have a recognised live status." : fixtureMode === "upcoming" ? "No upcoming fixtures match this filter. Completed Conference League matchdays are not treated as upcoming fixtures." : "No completed match results match this filter."}/>}
             {matchRecords.length > 0 && <div className="match-list">{matchRecords.map((match) => <div className="match-row" key={match.$id}>
               <div className="match-meta"><span>{match.competitionName}</span><span>{match.kickoffAt ? new Date(match.kickoffAt).toLocaleString() : "Kickoff unavailable"}</span></div>
-              <div className="match-teams"><strong>{match.homeTeamId || "Home team"}</strong><span className="match-score">{Number.isInteger(match.homeScore) ? match.homeScore : "—"} : {Number.isInteger(match.awayScore) ? match.awayScore : "—"}</span><strong>{match.awayTeamId || "Away team"}</strong></div>
+              <div className="match-teams"><strong>{match.homeTeamName || match.homeTeamId || "Home team"}</strong><span className="match-score">{Number.isInteger(match.homeScore) ? match.homeScore : "—"} : {Number.isInteger(match.awayScore) ? match.awayScore : "—"}</span><strong>{match.awayTeamName || match.awayTeamId || "Away team"}</strong></div>
               <div className="match-status">{(match.status || "Status unavailable").replace(/_/g, " ").toUpperCase()}</div>
             </div>)}</div>}
           </section> : active === "Overview" ? <>
