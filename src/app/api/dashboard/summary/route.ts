@@ -34,7 +34,8 @@ export async function GET() {
 
   try {
     const { tablesDB, databaseId } = getTablesDB();
-    const teamIds = new Set<string>();\n    const summary = {
+    const teamIds = new Set<string>();
+    const summary = {
       season: ACTIVE_SEASON,
       competitions: ALLOWED_COMPETITIONS.length,
       matches: 0,
@@ -61,11 +62,12 @@ export async function GET() {
           if (row.season !== ACTIVE_SEASON || row.competitionKey !== competition.key) continue;
           if (row.providerId && isQuarantinedMatchId(row.providerId)) continue;
           summary.matches += 1;
-          const status = (row.status || "").trim().toLowerCase().replace(/\\s+/g, " ");
+          const status = (row.status || "").trim().toLowerCase().replace(/\s+/g, " ");
           if (LIVE_STATUSES.has(status)) summary.liveMatches += 1;
           if (UPCOMING_STATUSES.has(status) && row.kickoffAt && Date.parse(row.kickoffAt) > Date.now()) summary.upcomingFixtures += 1;
           if (FINISHED_STATUSES.has(status)) summary.completedMatches += 1;
-          if (row.homeTeamId) teamIds.add(row.homeTeamId);\n          if (row.awayTeamId) teamIds.add(row.awayTeamId);
+          if (row.homeTeamId) teamIds.add(row.homeTeamId);
+          if (row.awayTeamId) teamIds.add(row.awayTeamId);
           if (row.$updatedAt && (!summary.lastUpdatedAt || Date.parse(row.$updatedAt) > Date.parse(summary.lastUpdatedAt))) {
             summary.lastUpdatedAt = row.$updatedAt;
           }
