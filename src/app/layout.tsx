@@ -1,12 +1,19 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { createNextServerHelpers } from "@appwrite.io/react/server/next";
 import { Providers } from "./providers";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Football Lab",
-  description: "Private football intelligence and analytics platform.",
+  title: "Footyedge",
+  description: "Private 2026/27 football match statistics, results and predictions.",
   robots: { index: false, follow: false, noarchive: true }
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#080808"
 };
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
