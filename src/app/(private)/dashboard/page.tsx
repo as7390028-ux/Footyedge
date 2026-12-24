@@ -51,7 +51,9 @@ function EmptyPanel({ title, detail }: { title: string; detail: string }) {
 
 type MatchRecord = { $id: string; providerId?: string; competitionKey?: string; competitionName: string; homeTeamId?: string; awayTeamId?: string; kickoffAt?: string; status?: string; homeScore?: number; awayScore?: number; };
 
-type StandingRow = { teamId: string; teamName: string; played: number; won: number; drawn: number; lost: number; goalsFor: number; goalsAgainst: number; goalDifference: number; points: number; };\n\ntype DashboardSummary = {
+type StandingRow = { teamId: string; teamName: string; played: number; won: number; drawn: number; lost: number; goalsFor: number; goalsAgainst: number; goalDifference: number; points: number; };
+
+type DashboardSummary = {
   season: string; competitions: number; matches: number; liveMatches: number;
   upcomingFixtures: number; completedMatches: number; teams: number;
   predictions: number; lastUpdatedAt: string | null;
@@ -61,7 +63,10 @@ export default function DashboardPage() {
   const [fixtureMode, setFixtureMode] = useState<"upcoming" | "results">("upcoming");
   const [matchRecords, setMatchRecords] = useState<MatchRecord[]>([]);
   const [matchLoading, setMatchLoading] = useState(false);
-  const [matchError, setMatchError] = useState<string | null>(null);\n  const [standings, setStandings] = useState<StandingRow[]>([]);\n  const [standingsLoading, setStandingsLoading] = useState(false);\n  const [standingsError, setStandingsError] = useState<string | null>(null);
+  const [matchError, setMatchError] = useState<string | null>(null);
+  const [standings, setStandings] = useState<StandingRow[]>([]);
+  const [standingsLoading, setStandingsLoading] = useState(false);
+  const [standingsError, setStandingsError] = useState<string | null>(null);
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [summaryLoading, setSummaryLoading] = useState(true);
   const [summaryError, setSummaryError] = useState<string | null>(null);
