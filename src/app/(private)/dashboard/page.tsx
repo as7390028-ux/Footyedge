@@ -56,7 +56,7 @@ type MatchRecord = { $id: string; providerId?: string; competitionKey?: string; 
 };
 
 export default function DashboardPage() {
-  const [matchRecords, setMatchRecords] = useState<MatchRecord[]>([]);\n  const [matchLoading, setMatchLoading] = useState(false);\n  const [matchError, setMatchError] = useState<string | null>(null);\n  const [summary, setSummary] = useState<DashboardSummary | null>(null);
+  const [fixtureMode, setFixtureMode] = useState<"upcoming" | "results">("upcoming");\n  const [matchRecords, setMatchRecords] = useState<MatchRecord[]>([]);\n  const [matchLoading, setMatchLoading] = useState(false);\n  const [matchError, setMatchError] = useState<string | null>(null);\n  const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [summaryLoading, setSummaryLoading] = useState(true);
   const [summaryError, setSummaryError] = useState<string | null>(null);
 
@@ -90,7 +90,7 @@ export default function DashboardPage() {
     errors: { competitionKey: string; matchId: string; message: string }[];
   } | null>(null);
   const [predictionError, setPredictionError] = useState<string | null>(null);
-  const matchView = active === "Live centre" ? "live" : active === "Fixtures & results" ? "upcoming" : null;
+  const matchView = active === "Live centre" ? "live" : active === "Fixtures & results" ? fixtureMode : null;
 
   useEffect(() => {
     if (!matchView) return;
@@ -194,7 +194,7 @@ export default function DashboardPage() {
             <div className="panel-header"><div><div className="panel-kicker">LIVE DATABASE MATCH RECORDS</div><h2>{active === "Live centre" ? "Live matches" : "Upcoming fixtures"}</h2><p>Verified 2026/27 records from the approved competitions.</p></div><span className="count-pill">{matchRecords.length} SHOWN</span></div>
             {matchLoading && <div className="empty-panel"><p className="empty-copy">Loading match records…</p></div>}
             {matchError && <div className="prediction-alert prediction-alert-error">{matchError}</div>}
-            {!matchLoading && !matchError && matchRecords.length === 0 && <EmptyPanel title="No matching records" detail={active === "Live centre" ? "No matches currently have a recognised live status." : "No upcoming fixtures match this filter. Completed Conference League matchdays are not treated as upcoming fixtures."}/>}
+            {!matchLoading && !matchError && matchRecords.length === 0 && <EmptyPanel title="No matching records" detail={active === "Live centre" ? "No matches currently have a recognised live status." : fixtureMode === "upcoming" ? "No upcoming fixtures match this filter. Completed Conference League matchdays are not treated as upcoming fixtures." : "No completed match results match this filter."}/>}
             {matchRecords.length > 0 && <div className="match-list">{matchRecords.map((match) => <div className="match-row" key={match.$id}>
               <div className="match-meta"><span>{match.competitionName}</span><span>{match.kickoffAt ? new Date(match.kickoffAt).toLocaleString() : "Kickoff unavailable"}</span></div>
               <div className="match-teams"><strong>{match.homeTeamId || "Home team"}</strong><span className="match-score">{Number.isInteger(match.homeScore) ? match.homeScore : "—"} : {Number.isInteger(match.awayScore) ? match.awayScore : "—"}</span><strong>{match.awayTeamId || "Away team"}</strong></div>
