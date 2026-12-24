@@ -70,3 +70,14 @@ button{cursor:pointer}
 .standings-table td:first-child{color:#777}
 .standings-table td strong{color:#eee;font-weight:650}
 .standings-table tbody tr:hover{background:#151515}
+
+.forecast-list{margin-top:16px;border-top:1px solid #292929}
+.forecast-row{padding:14px 2px;border-bottom:1px solid #252525}
+.forecast-heading{display:flex;justify-content:space-between;gap:10px;color:#858585;font-size:8px;margin-bottom:10px}
+.forecast-teams{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:12px;align-items:center}
+.forecast-teams strong{font-size:11px;color:#eee;overflow-wrap:anywhere}
+.forecast-teams strong:last-child{text-align:right}
+.forecast-teams>span{font-size:13px;font-weight:700;color:#eee;font-variant-numeric:tabular-nums}
+.forecast-probabilities{display:flex;gap:7px;margin-top:11px}
+.forecast-probabilities span{flex:1;text-align:center;padding:8px 4px;background:#151515;border:1px solid #2b2b2b;border-radius:4px;color:#bbb;font-size:9px;font-variant-numeric:tabular-nums}
+@media(max-width:700px){.forecast-heading{font-size:7px}.forecast-teams{gap:7px}.forecast-teams strong{font-size:9px}.forecast-teams>span{font-size:11px}.forecast-probabilities span{font-size:8px}}
