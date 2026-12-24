@@ -13,6 +13,8 @@ type MatchRow = {
   competitionKey?: string;
   homeTeamId?: string;
   awayTeamId?: string;
+  homeTeamName?: string;
+  awayTeamName?: string;
   kickoffAt?: string;
   status?: string;
   homeScore?: number;
@@ -72,6 +74,29 @@ export async function GET(request: NextRequest) {
         cursor = rows[rows.length - 1]?.$id;
         if (!cursor) throw new Error("Match pagination stopped because the last row had no ID.");
       }
+    }
+
+    const teamsTableId = resolveTableId("teams");
+    const teamIds = [...new Set(matches.flatMap(match => [match.homeTeamId, match.awayTeamId]).filter((id): id is string => typeof id === "string" && id.length > 0))];
+    const teamNames = new Map<string, string>();
+    if (teamsTableId && teamIds.length) {
+      for (let index = 0; index < teamIds.length; index += 100) {
+        const batchIds = teamIds.slice(index, index + 100);
+        const teamPage = await tablesDB.listRows({
+          databaseId,
+          tableId: teamsTableId,
+          queries: [Query.equal("providerId", batchIds), Query.limit(100)]
+        });
+        for (const team of (teamPage.rows || []) as unknown as { providerId?: string; name?: string; shortName?: string }[]) {
+          if (team.providerId && (team.shortName || team.name)) {
+            teamNames.set(team.providerId, team.shortName || team.name || team.providerId);
+          }
+        }
+      }
+    }
+    for (const match of matches) {
+      match.homeTeamName = match.homeTeamId ? teamNames.get(match.homeTeamId) || match.homeTeamId : "Home team";
+      match.awayTeamName = match.awayTeamId ? teamNames.get(match.awayTeamId) || match.awayTeamId : "Away team";
     }
 
     matches.sort((a, b) => {
