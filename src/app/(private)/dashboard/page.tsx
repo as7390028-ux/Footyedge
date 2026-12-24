@@ -51,7 +51,18 @@ function EmptyPanel({ title, detail }: { title: string; detail: string }) {
 
 type MatchRecord = { $id: string; providerId?: string; competitionKey?: string; competitionName: string; homeTeamId?: string; awayTeamId?: string; kickoffAt?: string; status?: string; homeScore?: number; awayScore?: number; };
 
-type StandingRow = { teamId: string; teamName: string; played: number; won: number; drawn: number; lost: number; goalsFor: number; goalsAgainst: number; goalDifference: number; points: number; };
+interface StandingRow {
+  teamId: string;
+  teamName: string;
+  played: number;
+  won: number;
+  drawn: number;
+  lost: number;
+  goalsFor: number;
+  goalsAgainst: number;
+  goalDifference: number;
+  points: number;
+}
 
 type DashboardSummary = {
   season: string; competitions: number; matches: number; liveMatches: number;
