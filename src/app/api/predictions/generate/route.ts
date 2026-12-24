@@ -13,7 +13,6 @@ export const dynamic = "force-dynamic";
 
 const MODEL_NAME = "footyedge-venue-poisson";
 const MODEL_VERSION = "0.1.0";
-const MAX_FIXTURES_PER_RUN = 50;
 const PAGE_SIZE = 100;
 const UPCOMING_STATUSES = new Set(["scheduled", "upcoming", "not started", "fixture", "timed"]);
 
@@ -99,7 +98,6 @@ export async function POST(request: NextRequest) {
     const generated: { competitionKey: string; matchId: string; homeTeamId: string; awayTeamId: string }[] = [];
 
     for (const competition of competitions) {
-      if (created >= MAX_FIXTURES_PER_RUN) break;
       const rows = await listAllMatches(tablesDB, databaseId, matchesTableId, competition.key);
       const now = Date.now();
       const validRows = rows.filter(row =>
@@ -133,7 +131,6 @@ export async function POST(request: NextRequest) {
         .sort((a, b) => Date.parse(a.kickoffAt || "") - Date.parse(b.kickoffAt || ""));
 
       for (const fixture of fixtures) {
-        if (created >= MAX_FIXTURES_PER_RUN) break;
         const matchId = fixture.providerId as string;
         try {
           const existing = await tablesDB.listRows({
@@ -173,14 +170,11 @@ export async function POST(request: NextRequest) {
             tableId: predictionsTableId,
             rowId: ID.unique(),
             data: {
-              competitionKey: competition.key,
-              season: ACTIVE_SEASON,
               matchId,
-              modelName: MODEL_NAME,
               modelVersion: MODEL_VERSION,
-              probabilities: prediction.forecast.probabilities,
-              expectedGoals,
-              featureSnapshot: prediction.featureSnapshot,
+              probabilities: JSON.stringify(prediction.forecast.probabilities),
+              expectedGoals: JSON.stringify(expectedGoals),
+              featureSnapshot: JSON.stringify(prediction.featureSnapshot),
               generatedAt: new Date().toISOString(),
               methodology: "Venue-split team goals with independent Poisson score model"
             }
@@ -207,7 +201,6 @@ export async function POST(request: NextRequest) {
       season: ACTIVE_SEASON,
       modelName: MODEL_NAME,
       modelVersion: MODEL_VERSION,
-      maxFixturesPerRun: MAX_FIXTURES_PER_RUN,
       created,
       skippedExisting,
       skippedInsufficientData,
