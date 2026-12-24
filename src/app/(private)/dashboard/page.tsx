@@ -51,7 +51,7 @@ function EmptyPanel({ title, detail }: { title: string; detail: string }) {
 
 type MatchRecord = { $id: string; providerId?: string; competitionKey?: string; competitionName: string; homeTeamId?: string; awayTeamId?: string; kickoffAt?: string; status?: string; homeScore?: number; awayScore?: number; };
 
-type DashboardSummary = {
+type StandingRow = { teamId: string; teamName: string; played: number; won: number; drawn: number; lost: number; goalsFor: number; goalsAgainst: number; goalDifference: number; points: number; };\n\ntype DashboardSummary = {
   season: string; competitions: number; matches: number; liveMatches: number;
   upcomingFixtures: number; completedMatches: number; teams: number;
   predictions: number; lastUpdatedAt: string | null;
@@ -61,7 +61,7 @@ export default function DashboardPage() {
   const [fixtureMode, setFixtureMode] = useState<"upcoming" | "results">("upcoming");
   const [matchRecords, setMatchRecords] = useState<MatchRecord[]>([]);
   const [matchLoading, setMatchLoading] = useState(false);
-  const [matchError, setMatchError] = useState<string | null>(null);
+  const [matchError, setMatchError] = useState<string | null>(null);\n  const [standings, setStandings] = useState<StandingRow[]>([]);\n  const [standingsLoading, setStandingsLoading] = useState(false);\n  const [standingsError, setStandingsError] = useState<string | null>(null);
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [summaryLoading, setSummaryLoading] = useState(true);
   const [summaryError, setSummaryError] = useState<string | null>(null);
@@ -133,6 +133,28 @@ export default function DashboardPage() {
     return () => { mounted = false; };
   }, [active, selectedCompetitionKey, fixtureMode, matchView]);
 
+
+  useEffect(() => {
+    if (active !== "Competitions") return;
+    let mounted = true;
+    const loadStandings = async () => {
+      setStandingsLoading(true);
+      setStandingsError(null);
+      try {
+        const key = selectedCompetitionKey || "premier-league";
+        const response = await fetch("/api/dashboard/standings?competitionKey=" + encodeURIComponent(key), { credentials: "same-origin", cache: "no-store" });
+        const payload = await response.json();
+        if (!response.ok || !payload.ok) throw new Error(payload.error || "Standings could not be loaded.");
+        if (mounted) setStandings(Array.isArray(payload.table) ? payload.table as StandingRow[] : []);
+      } catch (error) {
+        if (mounted) setStandingsError(error instanceof Error ? error.message : "Standings could not be loaded.");
+      } finally {
+        if (mounted) setStandingsLoading(false);
+      }
+    };
+    void loadStandings();
+    return () => { mounted = false; };
+  }, [active, selectedCompetitionKey]);
 
   async function generatePredictions() {
     setGenerating(true); setPredictionError(null); setPredictionResult(null);
@@ -236,7 +258,12 @@ export default function DashboardPage() {
             {predictionResult && <><div className="prediction-result-grid"><div><strong>{predictionResult.created}</strong><span>Created</span></div><div><strong>{predictionResult.skippedExisting}</strong><span>Already existed</span></div><div><strong>{predictionResult.skippedInsufficientData}</strong><span>Insufficient history</span></div><div><strong>{predictionResult.errors.length}</strong><span>Errors</span></div></div>
               {predictionResult.errors.length > 0 && <div className="prediction-alert prediction-alert-error">{predictionResult.errors.slice(0,5).map((item,index) => <p key={item.matchId + "-" + index}>{item.competitionKey} · {item.matchId}: {item.message}</p>)}</div>}
               {predictionResult.created === 0 && predictionResult.errors.length === 0 && <div className="prediction-alert">No new forecasts were created. Upcoming fixtures may not have enough completed home/away history.</div>}</>}
-          </section> : active === "Competitions" ? <section className="panel full-panel"><div className="panel-header"><div><div className="panel-kicker">2026/27 PRODUCTION SCOPE</div><h2>Approved competitions</h2><p>Only these competitions may be imported and displayed.</p></div><span className="count-pill">11 COMPETITIONS</span></div><div className="competition-grid">{filteredCompetitions.map((c,i)=><div className="competition-tile" key={c}><span>{String(i+1).padStart(2,"0")}</span><strong>{c}</strong><small>2026/27 · Approved</small></div>)}</div></section> : <section className="panel full-panel"><div className="panel-header"><div><div className="panel-kicker">FOOTBALL LAB MODULE</div><h2>{active}</h2><p>{descriptions[active] || "Workspace configuration and access controls."}</p></div><span className="count-pill">2026/27 ONLY</span></div><EmptyPanel title={active === "Predictions" ? "Predictions are not enabled yet" : "Module awaiting verified data"} detail={active === "Predictions" ? "Match predictions will appear only after the model is trained and validated on approved 2026/27 data. Every forecast will show probabilities and uncertainty; predictions are estimates, not guarantees." : "This module will populate when the approved 2026/27 PitchAPI data has been imported, validated and stored. No placeholder match statistics or predictions are being fabricated."}/></section>}
+          </section> : active === "Competitions" ? <section className="panel full-panel"><div className="panel-header"><div><div className="panel-kicker">2026/27 LEAGUE TABLE</div><h2>{selectedCompetition === "All approved competitions" ? "Premier League" : selectedCompetition}</h2><p>Calculated from completed, verified match scores. Three points for a win.</p></div><span className="count-pill">{standings.length} TEAMS</span></div>
+            {standingsLoading && <div className="empty-panel"><p className="empty-copy">Calculating standings…</p></div>}
+            {standingsError && <div className="prediction-alert prediction-alert-error">{standingsError}</div>}
+            {!standingsLoading && !standingsError && standings.length === 0 && <EmptyPanel title="No completed results yet" detail="The table will populate when completed 2026/27 match scores are available for this competition."/>}
+            {standings.length > 0 && <div className="standings-wrap"><table className="standings-table"><thead><tr><th>#</th><th>TEAM</th><th>P</th><th>W</th><th>D</th><th>L</th><th>GF</th><th>GA</th><th>GD</th><th>PTS</th></tr></thead><tbody>{standings.map((team,index)=><tr key={team.teamId}><td>{index+1}</td><td><strong>{team.teamName}</strong></td><td>{team.played}</td><td>{team.won}</td><td>{team.drawn}</td><td>{team.lost}</td><td>{team.goalsFor}</td><td>{team.goalsAgainst}</td><td>{team.goalDifference > 0 ? "+" : ""}{team.goalDifference}</td><td><strong>{team.points}</strong></td></tr>)}</tbody></table></div>}
+          </section> : <section className="panel full-panel"><div className="panel-header"><div><div className="panel-kicker">FOOTBALL LAB MODULE</div><h2>{active}</h2><p>{descriptions[active] || "Workspace configuration and access controls."}</p></div><span className="count-pill">2026/27 ONLY</span></div><EmptyPanel title={active === "Predictions" ? "Predictions are not enabled yet" : "Module awaiting verified data"} detail={active === "Predictions" ? "Match predictions will appear only after the model is trained and validated on approved 2026/27 data. Every forecast will show probabilities and uncertainty; predictions are estimates, not guarantees." : "This module will populate when the approved 2026/27 PitchAPI data has been imported, validated and stored. No placeholder match statistics or predictions are being fabricated."}/></section>}
 
           <footer className="footer-note"><span>FOOTYEDGE <b>·</b> PRIVATE ANALYTICS</span><span><LockKeyhole size={12}/> ACCESS RESTRICTED <b>·</b> DATA SCOPE: 2026/27</span></footer>
         </div>
