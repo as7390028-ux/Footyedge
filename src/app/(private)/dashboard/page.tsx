@@ -162,7 +162,8 @@ export default function DashboardPage() {
       }
     };
     void loadMatches();
-    return () => { mounted = false; };
+    const refreshInterval = setInterval(() => { void loadMatches(); }, 10 * 60 * 1000);
+    return () => { mounted = false; clearInterval(refreshInterval); };
   }, [active, selectedCompetitionKey, fixtureMode, matchView]);
 
 
