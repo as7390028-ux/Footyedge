@@ -49,14 +49,20 @@ function EmptyPanel({ title, detail }: { title: string; detail: string }) {
   return <div className="empty-panel"><div className="empty-icon"><Activity size={18}/></div><p className="empty-title">{title}</p><p className="empty-copy">{detail}</p></div>;
 }
 
-type MatchRecord = { $id: string; providerId?: string; competitionKey?: string; competitionName: string; homeTeamId?: string; awayTeamId?: string; kickoffAt?: string; status?: string; homeScore?: number; awayScore?: number; };\n\ntype DashboardSummary = {
+type MatchRecord = { $id: string; providerId?: string; competitionKey?: string; competitionName: string; homeTeamId?: string; awayTeamId?: string; kickoffAt?: string; status?: string; homeScore?: number; awayScore?: number; };
+
+type DashboardSummary = {
   season: string; competitions: number; matches: number; liveMatches: number;
   upcomingFixtures: number; completedMatches: number; teams: number;
   predictions: number; lastUpdatedAt: string | null;
 };
 
 export default function DashboardPage() {
-  const [fixtureMode, setFixtureMode] = useState<"upcoming" | "results">("upcoming");\n  const [matchRecords, setMatchRecords] = useState<MatchRecord[]>([]);\n  const [matchLoading, setMatchLoading] = useState(false);\n  const [matchError, setMatchError] = useState<string | null>(null);\n  const [summary, setSummary] = useState<DashboardSummary | null>(null);
+  const [fixtureMode, setFixtureMode] = useState<"upcoming" | "results">("upcoming");
+  const [matchRecords, setMatchRecords] = useState<MatchRecord[]>([]);
+  const [matchLoading, setMatchLoading] = useState(false);
+  const [matchError, setMatchError] = useState<string | null>(null);
+  const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [summaryLoading, setSummaryLoading] = useState(true);
   const [summaryError, setSummaryError] = useState<string | null>(null);
 
