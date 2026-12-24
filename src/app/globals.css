@@ -61,3 +61,12 @@ button{cursor:pointer}
 .match-view-tabs{display:flex;gap:7px;margin-top:18px;border-bottom:1px solid #292929;padding-bottom:10px}
 .match-view-tabs button{padding:8px 11px;background:#151515;border:1px solid #303030;border-radius:5px;color:#999;font-size:9px}
 .match-view-tabs button.match-tab-active{background:#eee;border-color:#eee;color:#111;font-weight:700}
+
+.standings-wrap{width:100%;overflow-x:auto;margin-top:18px}
+.standings-table{width:100%;border-collapse:collapse;min-width:570px;font-variant-numeric:tabular-nums}
+.standings-table th{padding:11px 9px;text-align:right;color:#777;font-size:8px;letter-spacing:.08em;font-weight:600;border-bottom:1px solid #333}
+.standings-table th:nth-child(2),.standings-table td:nth-child(2){text-align:left}
+.standings-table td{padding:12px 9px;text-align:right;border-bottom:1px solid #242424;color:#aaa;font-size:10px}
+.standings-table td:first-child{color:#777}
+.standings-table td strong{color:#eee;font-weight:650}
+.standings-table tbody tr:hover{background:#151515}
