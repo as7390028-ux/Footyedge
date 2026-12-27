@@ -133,6 +133,7 @@ for (const competition of ALLOWED_COMPETITIONS) {
 
     summary.validMatches += validRows.length;
     const baseTrainingMatches: CompletedMatch[] = validRows.map(row => ({
+      providerId: row.providerId,
       competitionKey: competition.key,
       season: row.season || "",
       kickoffAt: row.kickoffAt || "",
