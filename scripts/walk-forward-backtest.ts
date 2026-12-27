@@ -40,7 +40,7 @@ async function main(){
    Number.isFinite(Date.parse(m.kickoffAt||""))&&finishedStatuses.has(normalize(m.status||""))&&
    Number.isInteger(m.homeScore)&&Number.isInteger(m.awayScore)&&m.homeScore!>=0&&m.awayScore!>=0;
  }).sort((a,b)=>Date.parse(a.kickoffAt!)-Date.parse(b.kickoffAt!));
- const evaluated:any[]=[];let insufficient=0;
+ const evaluated:Array<{competitionKey:string;actual:number;predicted:number;brier:number;logLoss:number;bttsBrier:number;over15Brier:number;over25Brier:number;over35Brier:number;exactScore:boolean;homeGoalsError:number;awayGoalsError:number;confidence:number}>=[];let insufficient=0;
  for(const target of matches){
   const cutoff=Date.parse(target.kickoffAt!);
   const history:CompletedMatch[]=matches.filter(m=>m.competitionKey===target.competitionKey&&Date.parse(m.kickoffAt!)<cutoff).map(m=>({
