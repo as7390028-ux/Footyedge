@@ -312,7 +312,8 @@ export default function DashboardPage() {
       }
     };
     void loadStandings();
-    return () => { mounted = false; };
+    const refreshInterval = setInterval(() => { void loadStandings(); }, 10 * 60 * 1000);
+    return () => { mounted = false; clearInterval(refreshInterval); };
   }, [active, selectedCompetitionKey]);
 
   useEffect(() => {
@@ -334,7 +335,8 @@ export default function DashboardPage() {
       }
     };
     void loadTeamAnalytics();
-    return () => { mounted = false; };
+    const refreshInterval = setInterval(() => { void loadTeamAnalytics(); }, 10 * 60 * 1000);
+    return () => { mounted = false; clearInterval(refreshInterval); };
   }, [active, selectedCompetitionKey]);
 
   async function generatePredictions() {
