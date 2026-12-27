@@ -19,7 +19,7 @@ type MatchRow = {
 };
 type TeamRow = { providerId?: string; name?: string; shortName?: string };
 
-const FINISHED = new Set(["finished", "played", "ft", "full time", "completed", "after extra time", "after penalties"]);
+const FINISHED = new Set(["finished", "played", "ft", "full time", "completed", "aet", "after extra time", "pen", "penalties", "after penalties"]);
 
 export async function GET(request: NextRequest) {
   const member = await getAuthenticatedMember();
