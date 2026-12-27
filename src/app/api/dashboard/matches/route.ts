@@ -76,8 +76,21 @@ export async function GET(request: NextRequest) {
       }
     }
 
+    matches.sort((a, b) => {
+      const aTime = Date.parse(a.kickoffAt || "");
+      const bTime = Date.parse(b.kickoffAt || "");
+      const direction = requestedView === "results" ? -1 : 1;
+      return (Number.isFinite(aTime) ? aTime : 0) > (Number.isFinite(bTime) ? bTime : 0) ? direction :
+        (Number.isFinite(aTime) ? aTime : 0) < (Number.isFinite(bTime) ? bTime : 0) ? -direction : 0;
+    });
+
+    const limitValue = Number(request.nextUrl.searchParams.get("limit") || 50);
+    const limit = Number.isFinite(limitValue) ? Math.min(100, Math.max(1, Math.floor(limitValue))) : 50;
+    const offsetValue = Number(request.nextUrl.searchParams.get("offset") || 0);
+    const offset = Number.isFinite(offsetValue) ? Math.min(10000, Math.max(0, Math.floor(offsetValue))) : 0;
+    const pageMatches = matches.slice(offset, offset + limit);
     const teamsTableId = resolveTableId("teams");
-    const teamIds = [...new Set(matches.flatMap(match => [match.homeTeamId, match.awayTeamId]).filter((id): id is string => typeof id === "string" && id.length > 0))];
+    const teamIds = [...new Set(pageMatches.flatMap(match => [match.homeTeamId, match.awayTeamId]).filter((id): id is string => typeof id === "string" && id.length > 0))];
     const teamNames = new Map<string, string>();
     if (teamsTableId && teamIds.length) {
       for (let index = 0; index < teamIds.length; index += 100) {
@@ -94,23 +107,10 @@ export async function GET(request: NextRequest) {
         }
       }
     }
-    for (const match of matches) {
+    for (const match of pageMatches) {
       match.homeTeamName = match.homeTeamId ? teamNames.get(match.homeTeamId) || match.homeTeamId : "Home team";
       match.awayTeamName = match.awayTeamId ? teamNames.get(match.awayTeamId) || match.awayTeamId : "Away team";
     }
-
-    matches.sort((a, b) => {
-      const aTime = Date.parse(a.kickoffAt || "");
-      const bTime = Date.parse(b.kickoffAt || "");
-      const direction = requestedView === "results" ? -1 : 1;
-      return (Number.isFinite(aTime) ? aTime : 0) > (Number.isFinite(bTime) ? bTime : 0) ? direction :
-        (Number.isFinite(aTime) ? aTime : 0) < (Number.isFinite(bTime) ? bTime : 0) ? -direction : 0;
-    });
-
-    const limitValue = Number(request.nextUrl.searchParams.get("limit") || 50);
-    const limit = Number.isFinite(limitValue) ? Math.min(100, Math.max(1, Math.floor(limitValue))) : 50;
-    const offsetValue = Number(request.nextUrl.searchParams.get("offset") || 0);
-    const offset = Number.isFinite(offsetValue) ? Math.min(10000, Math.max(0, Math.floor(offsetValue))) : 0;
     return NextResponse.json({
       ok: true,
       season: ACTIVE_SEASON,
@@ -118,7 +118,7 @@ export async function GET(request: NextRequest) {
       total: matches.length,
       offset,
       limit,
-      matches: matches.slice(offset, offset + limit)
+      matches: pageMatches
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unable to load match records.";
