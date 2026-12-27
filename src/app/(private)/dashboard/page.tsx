@@ -3,9 +3,9 @@
 import { useEffect, useState } from "react";
 import {
   Activity, ArrowUpRight, BarChart3, Bell, CalendarDays,
-  ChevronDown, CircleHelp, Download, Filter, Flag, Gauge,
+  ChevronDown, CircleHelp, Download, Filter, Flag,
   LayoutDashboard, LockKeyhole, Menu, Settings2, ShieldCheck,
-  SlidersHorizontal, Sparkles, Target, X, RefreshCw
+  SlidersHorizontal, Target, X, RefreshCw
 } from "lucide-react";
 
 const navGroups = [
@@ -38,21 +38,8 @@ const descriptions: Record<string, string> = {
   "Teams": "Club directory and 2026/27 season statistics.",
   "Match centre": "Match events, starting lineups, substitutes, formations, shots and team statistics.",
   "Team analytics": "Team form, scoring, xG, chance creation and defensive metrics.",
-  "Predictions": "Statistical match outcome probabilities, expected goals and predicted scores.",
-  "Prediction performance": "Accuracy, calibration and historical validation of match forecasts.",
   "Data quality": "Provider freshness, missing fields and ingestion health."
 };
-
-function hasValidOutcomeProbabilities(value: PredictionView["probabilities"]): value is NonNullable<PredictionView["probabilities"]> & { homeWin: number; draw: number; awayWin: number } {
-  if (!value || ![value.homeWin, value.draw, value.awayWin].every(item => typeof item === "number" && Number.isFinite(item) && item >= 0 && item <= 1)) return false;
-  return Math.abs((value.homeWin as number) + (value.draw as number) + (value.awayWin as number) - 1) <= 0.02;
-}
-
-function formatProbability(value: unknown): string {
-  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1
-    ? (value * 100).toFixed(1) + "%"
-    : "—";
-}
 
 function EmptyPanel({ title, detail }: { title: string; detail: string }) {
   return <div className="empty-panel"><div className="empty-icon"><Activity size={18}/></div><p className="empty-title">{title}</p><p className="empty-copy">{detail}</p></div>;
@@ -102,26 +89,6 @@ interface StandingRow {
   points: number;
 }
 
-interface PredictionView {
-  id: string;
-  matchId: string;
-  modelVersion: string;
-  generatedAt: string | null;
-  competitionKey: string;
-  kickoffAt: string | null;
-  status: string;
-  homeScore: number | null;
-  awayScore: number | null;
-  homeTeamName: string;
-  awayTeamName: string;
-  probabilities: {
-    homeWin?: number; draw?: number; awayWin?: number;
-    bothTeamsToScore?: number; over15Goals?: number; over25Goals?: number; over35Goals?: number;
-  } | null;
-  expectedGoals: { home?: number; away?: number; mostLikelyScore?: { homeGoals: number; awayGoals: number }; scorelines?: { homeGoals: number; awayGoals: number; probability: number }[] } | null;
-  featureSnapshot?: { method?: string; metricSource?: string; xgTrainingMatches?: number; goalsFallbackMatches?: number } | null;
-}
-
 interface TeamAnalyticsRow {
   teamId: string; teamName: string; played: number; homePlayed: number; awayPlayed: number;
   goalsFor: number; goalsAgainst: number; homeGoalsFor: number; awayGoalsFor: number;
@@ -150,9 +117,6 @@ export default function DashboardPage() {
   const [standings, setStandings] = useState<StandingRow[]>([]);
   const [standingsLoading, setStandingsLoading] = useState(false);
   const [standingsError, setStandingsError] = useState<string | null>(null);
-  const [predictionRows, setPredictionRows] = useState<PredictionView[]>([]);
-  const [predictionRowsLoading, setPredictionRowsLoading] = useState(false);
-  const [predictionRowsError, setPredictionRowsError] = useState<string | null>(null);
   const [teamAnalytics, setTeamAnalytics] = useState<TeamAnalyticsRow[]>([]);
   const [teamSearch, setTeamSearch] = useState("");
   const [teamAnalyticsLoading, setTeamAnalyticsLoading] = useState(false);
@@ -197,21 +161,9 @@ export default function DashboardPage() {
 
   const selectedCompetitionKey = competitionKeys[selectedCompetition];
   const [showFilters, setShowFilters] = useState(false);
-  const [generating, setGenerating] = useState(false);
-  const [predictionResult, setPredictionResult] = useState<{
-    created: number; skippedExisting: number; skippedInsufficientData: number;
-    errors: { competitionKey: string; matchId: string; message: string }[];
-  } | null>(null);
-  const [predictionError, setPredictionError] = useState<string | null>(null);
   const matchView = active === "Live centre" ? "live" : active === "Fixtures & results" ? fixtureMode : active === "Match centre" ? "all" : null;
   const selectedMatch = matchRecords.find(match => (match.providerId || match.$id) === selectedMatchId) || null;
   const filteredTeams = teamAnalytics.filter(team => team.teamName.toLocaleLowerCase().includes(teamSearch.trim().toLocaleLowerCase()));
-  const evaluatedPredictions = predictionRows.filter(row => ["finished", "played", "match finished", "full time", "fulltime", "ft", "completed", "aet", "after extra time", "afterextratime", "pen", "after penalties", "afterpenalties"].includes((row.status || "").toLowerCase().replace(/[\s_-]+/g, " ")) && Number.isInteger(row.homeScore) && Number.isInteger(row.awayScore));
-  const scoredPredictions = evaluatedPredictions.filter(row => hasValidOutcomeProbabilities(row.probabilities));
-  const correctOutcomePredictions = scoredPredictions.filter(row => { const p = row.probabilities!; const predicted = p.homeWin! >= p.draw! && p.homeWin! >= p.awayWin! ? "H" : p.draw! >= p.awayWin! ? "D" : "A"; const actual = (row.homeScore as number) > (row.awayScore as number) ? "H" : (row.homeScore as number) < (row.awayScore as number) ? "A" : "D"; return predicted === actual; });
-  const outcomeBrierScore = scoredPredictions.length ? scoredPredictions.reduce((sum, row) => { const p = row.probabilities!; const actualHome = (row.homeScore as number) > (row.awayScore as number); const actualDraw = row.homeScore === row.awayScore; const actualAway = (row.homeScore as number) < (row.awayScore as number); return sum + (p.homeWin! - Number(actualHome)) ** 2 + (p.draw! - Number(actualDraw)) ** 2 + (p.awayWin! - Number(actualAway)) ** 2; }, 0) / scoredPredictions.length : null;
-  const exactScoreHits = evaluatedPredictions.filter(row => row.expectedGoals?.mostLikelyScore?.homeGoals === row.homeScore && row.expectedGoals?.mostLikelyScore?.awayGoals === row.awayScore).length;
-
   useEffect(() => {
     if (!matchView) return;
     let mounted = true;
@@ -273,28 +225,6 @@ export default function DashboardPage() {
   }, [active, selectedMatchId, selectedMatch?.competitionKey, refreshVersion]);
 
   useEffect(() => {
-    if (active !== "Predictions" && active !== "Prediction performance") return;
-    let mounted = true;
-    const loadPredictionRows = async () => {
-      setPredictionRowsLoading(true);
-      setPredictionRowsError(null);
-      try {
-        const response = await fetch("/api/dashboard/predictions", { credentials: "same-origin", cache: "no-store" });
-        const payload = await response.json();
-        if (!response.ok || !payload.ok) throw new Error(payload.error || "Stored predictions could not be loaded.");
-        if (mounted) setPredictionRows(Array.isArray(payload.predictions) ? payload.predictions as PredictionView[] : []);
-      } catch (error) {
-        if (mounted) setPredictionRowsError(error instanceof Error ? error.message : "Stored predictions could not be loaded.");
-      } finally {
-        if (mounted) setPredictionRowsLoading(false);
-      }
-    };
-    void loadPredictionRows();
-    const refreshInterval = setInterval(() => { void loadPredictionRows(); }, 10 * 60 * 1000);
-    return () => { mounted = false; clearInterval(refreshInterval); };
-  }, [active, refreshVersion]);
-
-  useEffect(() => {
     if (active !== "Competitions") return;
     let mounted = true;
     const loadStandings = async () => {
@@ -339,25 +269,6 @@ export default function DashboardPage() {
     const refreshInterval = setInterval(() => { void loadTeamAnalytics(); }, 10 * 60 * 1000);
     return () => { mounted = false; clearInterval(refreshInterval); };
   }, [active, selectedCompetitionKey, refreshVersion]);
-
-  async function generatePredictions() {
-    setGenerating(true); setPredictionError(null); setPredictionResult(null);
-    try {
-      const competitionKey = competitionKeys[selectedCompetition];
-      const response = await fetch("/api/predictions/generate", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        credentials: "same-origin",
-        body: competitionKey ? JSON.stringify({ competitionKey }) : "{}"
-      });
-      const payload = await response.json();
-      if (!response.ok || !payload.ok) throw new Error(payload.error || ("Prediction generation failed (HTTP " + response.status + ")."));
-      setPredictionResult({ created: Number(payload.created) || 0, skippedExisting: Number(payload.skippedExisting) || 0, skippedInsufficientData: Number(payload.skippedInsufficientData) || 0, errors: Array.isArray(payload.errors) ? payload.errors : [] });
-      const listing = await fetch("/api/dashboard/predictions", { credentials: "same-origin", cache: "no-store" });
-      const listingPayload = await listing.json();
-      if (listing.ok && listingPayload.ok && Array.isArray(listingPayload.predictions)) setPredictionRows(listingPayload.predictions as PredictionView[]);
-    } catch (error) { setPredictionError(error instanceof Error ? error.message : "Could not generate predictions."); }
-    finally { setGenerating(false); }
-  }
 
   return (
     <div className="app-shell">
@@ -473,40 +384,7 @@ export default function DashboardPage() {
               <article className="panel"><div className="panel-header"><div><div className="panel-kicker">DATA OPERATIONS</div><h2>Ingestion health</h2><p>Provider requests, processing and data quality.</p></div><BarChart3 size={17}/></div><div className="health-row"><div><span className="health-label">PitchAPI provider status</span><strong>Not checked by dashboard</strong></div><span className="health-badge">UNKNOWN</span></div><div className="health-row"><div><span className="health-label">Appwrite TablesDB</span><strong>{summary ? "Connected · summary loaded" : "Connection not confirmed"}</strong></div><span className="health-badge">{summary ? "CONNECTED" : "UNKNOWN"}</span></div><div className="health-row"><div><span className="health-label">Latest match update</span><strong>{summary?.lastUpdatedAt ? new Date(summary.lastUpdatedAt).toLocaleString() : "Not available"}</strong></div><span className="health-badge">{summary?.lastUpdatedAt ? "AVAILABLE" : "UNKNOWN"}</span></div></article>
               <article className="panel"><div className="panel-header"><div><div className="panel-kicker">COMPETITION COVERAGE</div><h2>Season scope</h2><p>Approved competitions and verified club coverage.</p></div><Flag size={17}/></div><div className="activity-summary"><div><strong>{summary?.competitions ?? "—"}</strong><span>Approved competitions</span></div><div><strong>{summary?.teams ?? "—"}</strong><span>Teams in match records</span></div><div><strong>{summary?.matches ?? "—"}</strong><span>Season matches</span></div></div></article>
             </section>
-          </> : active === "Predictions" ? <><section className="panel full-panel">
-            <div className="panel-header"><div><div className="panel-kicker">MODEL: xG-AWARE POISSON · VERSION 0.3.0</div><h2>Generate match forecasts</h2><p>Forecasts upcoming 2026/27 fixtures using completed results before each fixture kickoff.</p></div><Gauge size={17}/></div>
-            <div className="prediction-controls"><div><span className="health-label">Competition scope</span><strong>{selectedCompetition}</strong></div><button className="primary-button" onClick={generatePredictions} disabled={generating}><Sparkles size={15}/>{generating ? "Generating…" : "Generate predictions"}</button></div>
-            <p className="prediction-note">Owner/admin access required. Existing forecasts are skipped. Statistical estimates are not guarantees.</p>
-            {predictionError && <div className="prediction-alert prediction-alert-error">{predictionError}</div>}
-            {predictionResult && <><div className="prediction-result-grid"><div><strong>{predictionResult.created}</strong><span>Created</span></div><div><strong>{predictionResult.skippedExisting}</strong><span>Already existed</span></div><div><strong>{predictionResult.skippedInsufficientData}</strong><span>Insufficient history</span></div><div><strong>{predictionResult.errors.length}</strong><span>Errors</span></div></div>
-              {predictionResult.errors.length > 0 && <div className="prediction-alert prediction-alert-error">{predictionResult.errors.slice(0,5).map((item,index) => <p key={item.matchId + "-" + index}>{item.competitionKey} · {item.matchId}: {item.message}</p>)}</div>}
-              {predictionResult.created === 0 && predictionResult.errors.length === 0 && <div className="prediction-alert">No new forecasts were created. Upcoming fixtures may not have enough completed home/away history.</div>}</>}
-          </section>
-            <section className="panel full-panel prediction-list-panel">
-              <div className="panel-header"><div><div className="panel-kicker">SAVED MODEL OUTPUT</div><h2>Recent match forecasts</h2><p>Stored probabilities and expected goals from the current statistical model.</p></div><span className="count-pill">{predictionRows.length} SHOWN</span></div>
-              {predictionRowsLoading && <div className="empty-panel"><p className="empty-copy">Loading stored forecasts…</p></div>}
-              {predictionRowsError && <div className="prediction-alert prediction-alert-error">{predictionRowsError}</div>}
-              {!predictionRowsLoading && !predictionRowsError && predictionRows.length === 0 && <EmptyPanel title="No stored forecasts yet" detail="Generate predictions above. Forecasts appear here after successful Appwrite writes."/>}
-              {predictionRows.length > 0 && <div className="forecast-list">{predictionRows.map(row => <article className="forecast-row" key={row.id}>
-                <div className="forecast-heading"><span>{row.competitionKey.replace(/-/g, " ").toUpperCase()}</span><span>{row.kickoffAt ? new Date(row.kickoffAt).toLocaleString() : "Kickoff unavailable"}</span></div>
-                <div className="forecast-teams"><strong>{row.homeTeamName}</strong><span>{row.expectedGoals && Number.isFinite(row.expectedGoals.home) ? row.expectedGoals.home?.toFixed(2) : "—"} : {row.expectedGoals && Number.isFinite(row.expectedGoals.away) ? row.expectedGoals.away?.toFixed(2) : "—"}</span><strong>{row.awayTeamName}</strong></div>
-                <div className="forecast-probabilities"><span>Home {formatProbability(row.probabilities?.homeWin)}</span><span>Draw {formatProbability(row.probabilities?.draw)}</span><span>Away {formatProbability(row.probabilities?.awayWin)}</span></div>
-                <div className="forecast-probabilities"><span>BTTS {formatProbability(row.probabilities?.bothTeamsToScore)}</span><span>Over 1.5 {formatProbability(row.probabilities?.over15Goals)}</span><span>Over 2.5 {formatProbability(row.probabilities?.over25Goals)}</span><span>Over 3.5 {formatProbability(row.probabilities?.over35Goals)}</span></div>
-                <div className="forecast-probabilities"><span>Model {row.modelVersion}</span><span>Most likely {row.expectedGoals?.mostLikelyScore ? row.expectedGoals.mostLikelyScore.homeGoals + "–" + row.expectedGoals.mostLikelyScore.awayGoals : "—"}</span><span>Top scores {row.expectedGoals?.scorelines?.slice(0,3).map(score => score.homeGoals + "–" + score.awayGoals + " (" + (score.probability * 100).toFixed(1) + "%)").join(" · ") || "—"}</span></div>
-                <p className="prediction-note">Training xG matches: {row.featureSnapshot?.xgTrainingMatches ?? "—"} · Goals fallback: {row.featureSnapshot?.goalsFallbackMatches ?? "—"}</p>
-              </article>)}</div>}
-            </section></> : active === "Prediction performance" ? <section className="panel full-panel">
-<div className="panel-header"><div><div className="panel-kicker">MODEL VALIDATION · 2026/27</div><h2>Prediction performance</h2><p>Only forecasts linked to completed matches with final scores are evaluated.</p></div><span className="count-pill">{evaluatedPredictions.length} EVALUATED</span></div>
-{predictionRowsLoading && <div className="empty-panel"><p className="empty-copy">Loading forecasts and final scores…</p></div>}
-{predictionRowsError && <div className="prediction-alert prediction-alert-error">{predictionRowsError}</div>}
-{!predictionRowsLoading && !predictionRowsError && <><div className="stat-grid">
-<article className="stat-card"><div className="stat-top"><span>EVALUATED FORECASTS</span><Activity size={16}/></div><div className="stat-value">{evaluatedPredictions.length}</div><div className="stat-foot"><span className="muted-status">Completed linked matches</span></div></article>
-<article className="stat-card"><div className="stat-top"><span>1X2 ACCURACY</span><Target size={16}/></div><div className="stat-value">{scoredPredictions.length ? (correctOutcomePredictions.length / scoredPredictions.length * 100).toFixed(1) + "%" : "—"}</div><div className="stat-foot"><span className="muted-status">{correctOutcomePredictions.length} correct of {scoredPredictions.length} scored forecasts</span></div></article>
-<article className="stat-card"><div className="stat-top"><span>1X2 BRIER SCORE</span><Gauge size={16}/></div><div className="stat-value">{outcomeBrierScore === null ? "—" : outcomeBrierScore.toFixed(3)}</div><div className="stat-foot"><span className="muted-status">Lower is better · 0 is perfect</span></div></article>
-              <article className="stat-card"><div className="stat-top"><span>EXACT SCORE HITS</span><Gauge size={16}/></div><div className="stat-value">{evaluatedPredictions.length ? exactScoreHits : "—"}</div><div className="stat-foot"><span className="muted-status">Exact predicted score hits</span></div></article>
-<article className="stat-card"><div className="stat-top"><span>NOT EVALUABLE</span><CalendarDays size={16}/></div><div className="stat-value">{predictionRows.length - evaluatedPredictions.length}</div><div className="stat-foot"><span className="muted-status">Upcoming or unlinked results</span></div></article>
-</div>{evaluatedPredictions.length === 0 && <EmptyPanel title="No completed forecasts to evaluate" detail="Performance appears after a stored forecast is linked to a completed match with a final score."/>}
-<p className="prediction-note">Accuracy uses the highest-probability 1X2 outcome; the multiclass Brier score measures probability error (lower is better). These descriptive metrics are not guarantees of future performance. The API scans up to 10,000 stored forecast records and keeps the latest forecast per match; only linked 2026/27 matches are evaluated.</p></>}</section> : active === "Teams" ? <section className="panel full-panel">
+          </> : active === "Teams" ? <section className="panel full-panel">
             <div className="panel-header"><div><div className="panel-kicker">APPROVED 2026/27 CLUBS</div><h2>Teams directory</h2><p>Teams are listed from verified season match records. Team analytics contains detailed home/away performance.</p></div><span className="count-pill">{teamAnalytics.length} TEAMS</span></div>
             {teamAnalyticsLoading && <div className="empty-panel"><p className="empty-copy">Loading teams…</p></div>}
             {teamAnalyticsError && <div className="prediction-alert prediction-alert-error">{teamAnalyticsError}</div>}
@@ -537,7 +415,7 @@ export default function DashboardPage() {
             <div className="health-row"><div><span className="health-label">Latest recorded update</span><strong>{summary?.lastUpdatedAt ? new Date(summary.lastUpdatedAt).toLocaleString() : "Timestamp unavailable"}</strong></div><span className="health-badge">{summary?.lastUpdatedAt ? "TIMESTAMPED" : "UNKNOWN"}</span></div>
             <div className="health-row"><div><span className="health-label">Season scope</span><strong>{summary?.season || "2026/27 configured"}</strong></div><span className="health-badge">RESTRICTED</span></div>
             <p className="prediction-note">These indicators report only fields supplied by the dashboard summary. Provider freshness, missing-table coverage and per-competition reconciliation still require dedicated validation; unavailable values are not treated as zero.</p>
-            </section> : <section className="panel full-panel"><div className="panel-header"><div><div className="panel-kicker">FOOTYEDGE MODULE</div><h2>{active}</h2><p>{descriptions[active] || "Workspace configuration and access controls."}</p></div><span className="count-pill">2026/27 ONLY</span></div><EmptyPanel title={active === "Predictions" ? "Predictions are not enabled yet" : "Module awaiting verified data"} detail={active === "Predictions" ? "Match predictions will appear only after the model is trained and validated on approved 2026/27 data. Every forecast will show probabilities and uncertainty; predictions are estimates, not guarantees." : "This module will populate when the approved 2026/27 PitchAPI data has been imported, validated and stored. No placeholder match statistics or predictions are being fabricated."}/></section>}
+            </section> : <section className="panel full-panel"><div className="panel-header"><div><div className="panel-kicker">FOOTYEDGE MODULE</div><h2>{active}</h2><p>{descriptions[active] || "Workspace configuration and access controls."}</p></div><span className="count-pill">2026/27 ONLY</span></div><EmptyPanel title={"Module awaiting verified data"} detail={"This module will populate when the approved 2026/27 PitchAPI data has been imported, validated and stored. No placeholder statistics are being fabricated."}/></section>}
 
           <footer className="footer-note"><span>FOOTYEDGE <b>·</b> PRIVATE ANALYTICS</span><span><LockKeyhole size={12}/> ACCESS RESTRICTED <b>·</b> DATA SCOPE: 2026/27</span></footer>
         </div>
