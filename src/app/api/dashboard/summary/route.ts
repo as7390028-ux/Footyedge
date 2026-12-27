@@ -23,13 +23,20 @@ const LIVE_STATUSES = new Set(["live", "inplay", "1h", "2h", "ht", "halftime", "
 const UPCOMING_STATUSES = new Set(["scheduled", "upcoming", "notstarted", "ns", "fixture", "timed", "tbd", "pending"]);
 const FINISHED_STATUSES = new Set(["finished", "played", "matchfinished", "fulltime", "ft", "completed", "aet", "afterextratime", "pen", "afterpenalties"]);
 
+function jsonError(message: string, status: number) {
+  return NextResponse.json(
+    { ok: false, error: message },
+    { status, headers: { "Cache-Control": "private, no-store" } }
+  );
+}
+
 export async function GET() {
   const member = await getAuthenticatedMember();
-  if (!member) return NextResponse.json({ ok: false, error: "Authentication and approved membership are required." }, { status: 401 });
+  if (!member) return jsonError("Authentication and approved membership are required.", 401);
 
   const matchesTableId = resolveTableId("matches");
   if (!matchesTableId) {
-    return NextResponse.json({ ok: false, error: "Dashboard tables are not configured." }, { status: 500 });
+    return jsonError("Dashboard tables are not configured.", 500);
   }
 
   try {
@@ -95,9 +102,6 @@ export async function GET() {
     return NextResponse.json({ ok: true, summary }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     console.error("Dashboard summary request failed.", error);
-    return NextResponse.json(
-      { ok: false, error: "Dashboard summary is temporarily unavailable. Please try again." },
-      { status: 500, headers: { "Cache-Control": "private, no-store" } }
-    );
+    return jsonError("Dashboard summary is temporarily unavailable. Please try again.", 500);
   }
 }
