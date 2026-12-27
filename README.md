@@ -1,6 +1,6 @@
 # Footyedge
 
-A private football analytics platform for the **2026/27 season**. The product focuses on match information, team-level statistics, fixtures, live status, completed results and non-wagering statistical forecasts.
+A private football statistics platform for the **2026/27 season**. The product focuses on match information, team-level statistics, fixtures, live status, completed results and data quality.
 
 ## Product modules
 
@@ -8,14 +8,14 @@ A private football analytics platform for the **2026/27 season**. The product fo
 - Live centre, upcoming fixtures and completed results
 - Competition standings and team-level analytics
 - Match centre: events, lineups, shots and team statistics
-- Statistical forecasts: 1X2 probabilities, expected goals and most-likely score
-- Forecast performance and validation indicators
 - CSV/XLSX/PDF match report exports
 
-Forecasts are statistical estimates, not guarantees. Do not present them as wagering recommendations. Never fabricate match scores, model outputs, provider availability or data freshness. Show explicit unavailable/empty states when source data is missing.
+Footyedge is a football statistics product. It does not provide betting advice, wagering recommendations, odds, match-outcome forecasts or gambling functionality. Never fabricate match scores, provider availability or data freshness. Show explicit unavailable/empty states when source data is missing.
 
 ## Explicitly out of scope
 
+- Betting, odds, wagering recommendations or gambling functionality
+- Match-outcome predictions, forecast generation or forecast-performance dashboards
 - Player scouting, recruitment and shortlisting
 - Player comparison or player intelligence dashboards
 - Player profiles and standalone player statistics pages
@@ -39,7 +39,7 @@ Only the **2026/27 season** and these 11 competitions may be imported, queried, 
 10. Netherlands Eredivisie
 11. Saudi Pro League
 
-Historical data, if separately approved for internal model research, must be isolated from production and never represented as 2026/27 data. Provider season identifiers and season boundaries must be verified per competition.
+Historical data, if separately approved for internal statistical research, must be isolated from production and never represented as 2026/27 data. Provider season identifiers and season boundaries must be verified per competition.
 
 ## Access and security
 
