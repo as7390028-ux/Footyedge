@@ -51,8 +51,8 @@ export function LoginForm() {
               Password
               <input required type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} className="mt-2 w-full rounded-lg border border-white/10 bg-black px-3 py-3 text-sm text-white outline-none focus:border-white/50" />
             </label>
-            {error && <p role="alert" className="text-sm text-neutral-300">Sign-in failed. Check your details or ask the owner to verify your access.</p>}
-            <button type="submit" disabled={signIn.isPending} className="w-full rounded-lg bg-white px-4 py-3 text-sm font-semibold text-black transition hover:bg-neutral-200 disabled:cursor-not-allowed disabled:opacity-50">
+            {error && <p id="login-error" role="alert" aria-live="polite" className="text-sm text-neutral-300">Sign-in failed. Check your details or ask the owner to verify your access.</p>}
+            <button type="submit" aria-busy={signIn.isPending} disabled={signIn.isPending} className="w-full rounded-lg bg-white px-4 py-3 text-sm font-semibold text-black transition hover:bg-neutral-200 disabled:cursor-not-allowed disabled:opacity-50">
               {signIn.isPending ? "Signing in…" : "Sign in"}
             </button>
           </form>
