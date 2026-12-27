@@ -21,9 +21,9 @@ type MatchRow = {
   awayScore?: number;
 };
 
-const LIVE = new Set(["live", "in_play", "in play", "1h", "2h", "ht", "half_time", "halftime", "extra_time", "penalties"]);
-const FINISHED = new Set(["finished", "full_time", "ft", "completed", "after_extra_time", "after_penalties"]);
-const UPCOMING = new Set(["scheduled", "upcoming", "not started", "fixture", "timed"]);
+const LIVE = new Set(["live", "in play", "1h", "2h", "ht", "half time", "halftime", "extra time", "penalties"]);
+const FINISHED = new Set(["finished", "played", "full time", "ft", "completed", "aet", "after extra time", "pen", "penalties", "after penalties"]);
+const UPCOMING = new Set(["scheduled", "upcoming", "not started", "ns", "fixture", "timed", "tbd", "pending"]);
 
 export async function GET(request: NextRequest) {
   const member = await getAuthenticatedMember();
