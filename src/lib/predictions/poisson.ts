@@ -52,7 +52,7 @@ function roundProbability(value: number): number {
 export function calculatePoissonForecast(
   expectedHomeGoals: number,
   expectedAwayGoals: number,
-  maxGoals = 12,
+  maxGoals = 20,
 ): PoissonForecast {
   validateExpectedGoals(expectedHomeGoals, "expectedHomeGoals");
   validateExpectedGoals(expectedAwayGoals, "expectedAwayGoals");
