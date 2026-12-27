@@ -29,4 +29,83 @@
 const buttons=[...document.querySelectorAll('[data-page]')];const pages=[...document.querySelectorAll('.page')];const labels={overview:'OVERVIEW / DASHBOARD',fixtures:'MATCH CENTRE / FIXTURES & RESULTS',competitions:'COMPETITIONS / LEAGUE TABLES',teams:'TEAM STATISTICS / PERFORMANCE',about:'ABOUT / FOOTYEDGE'};
 function showPage(name){pages.forEach(p=>p.hidden=p.id!==name);buttons.forEach(b=>b.classList.toggle('active',b.dataset.page===name));document.getElementById('crumb').textContent=labels[name]||'FOOTYEDGE';window.scrollTo({top:0,behavior:'instant'});}
 buttons.forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.page)));
-</script></body></html>
+</script>
+<script type="module">
+import { Client, TablesDB, Query } from "https://cdn.jsdelivr.net/npm/appwrite@25.2.0/+esm";
+const APPWRITE={endpoint:"https://sgp.cloud.appwrite.io/v1",projectId:"6b24fef5000f5d237cd9",databaseId:"football_lab",season:"2026/27"};
+const competitions=[
+["premier-league","Premier League"],["la-liga","La Liga"],["bundesliga","Bundesliga"],["serie-a","Serie A"],["ligue-1","Ligue 1"],["uefa-champions-league","UEFA Champions League"],["uefa-europa-league","UEFA Europa League"],["uefa-conference-league","UEFA Conference League"],["super-lig","Süper Lig"],["eredivisie","Eredivisie"],["saudi-pro-league","Saudi Pro League"]
+];
+const client=new Client().setEndpoint(APPWRITE.endpoint).setProject(APPWRITE.projectId);
+const db=new TablesDB(client);
+const cache={matches:null,teams:null};
+const norm=s=>String(s||"").trim().toLowerCase().replace(/[\\s_-]+/g,"");
+const finished=new Set(["finished","played","matchfinished","ft","fulltime","completed","aet","afterextratime","pen","afterpenalties"]);
+const upcoming=new Set(["scheduled","upcoming","notstarted","ns","fixture","timed","tbd","pending"]);
+async function readTable(tableId,competitionKey){
+ let rows=[],cursor;
+ for(let pageNo=0;pageNo<40;pageNo++){
+  const queries=[Query.equal("season",APPWRITE.season),...(competitionKey?[Query.equal("competitionKey",competitionKey)]:[]),Query.limit(100),...(cursor?[Query.cursorAfter(cursor)]:[])];
+  const page=await db.listRows({databaseId:APPWRITE.databaseId,tableId,queries});
+  const batch=page.rows||[];rows.push(...batch);
+  if(batch.length<100)break;
+  cursor=batch[batch.length-1]?.$id;if(!cursor)break;
+ }
+ return rows;
+}
+async function load(){
+ const [matchGroups,teams]=await Promise.all([
+  Promise.all(competitions.map(async ([key,name])=>({key,name,rows:await readTable("matches",key)}))),
+  readTable("teams")
+ ]);
+ const byId=new Map();
+ for(const t of teams)if(t.providerId)byId.set(String(t.providerId),t.shortName||t.name||String(t.providerId));
+ const unique=new Map();
+ for(const group of matchGroups)for(const m of group.rows){
+  if(m.season!==APPWRITE.season||m.competitionKey!==group.key)continue;
+  const k=String(m.providerId||m.$id),old=unique.get(k);
+  if(!old||Date.parse(m.$updatedAt||"")>Date.parse(old.$updatedAt||""))unique.set(k,{...m,competitionName:group.name});
+ }
+ cache.matches=[...unique.values()].map(m=>({...m,homeLabel:byId.get(String(m.homeTeamId))||m.homeTeamName||m.homeTeamId||"Home",awayLabel:byId.get(String(m.awayTeamId))||m.awayTeamName||m.awayTeamId||"Away"}));
+ cache.teams=byId;
+ renderAll();
+}
+const esc=s=>String(s??"—").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const date=s=>{const d=new Date(s||"");return Number.isNaN(d.getTime())?"Date TBC":d.toLocaleString(undefined,{dateStyle:"medium",timeStyle:"short"});};
+function selectHtml(id){return '<select id="'+id+'" style="background:#151515;color:#eee;border:1px solid #333;padding:9px;border-radius:5px;margin:12px 0;width:100%;max-width:360px">'+competitions.map(([k,n])=>'<option value="'+k+'">'+esc(n)+'</option>').join("")+'</select>';}
+function table(headers,rows){return '<div class="table-wrap"><table><thead><tr>'+headers.map(h=>'<th>'+esc(h)+'</th>').join("")+'</tr></thead><tbody>'+rows+'</tbody></table></div>';}
+function renderAll(){
+ const fixtures=document.querySelector("#fixtures .panel"),comps=document.querySelector("#competitions .panel"),teams=document.querySelector("#teams .panel");
+ fixtures.innerHTML='<div class="eyebrow">2026/27 MATCH DATA</div>'+selectHtml("fixture-comp")+'<div id="fixture-data"></div>';
+ comps.innerHTML='<div class="eyebrow">TABLE FROM COMPLETED MATCHES</div>'+selectHtml("table-comp")+'<div id="table-data"></div>';
+ teams.innerHTML='<div class="eyebrow">DESCRIPTIVE TEAM TOTALS</div>'+selectHtml("team-comp")+'<div id="team-data"></div>';
+ for(const id of ["fixture-comp","table-comp","team-comp"])document.getElementById(id).addEventListener("change",()=>renderSection(id));
+ renderSection("fixture-comp");renderSection("table-comp");renderSection("team-comp");
+ const allDone=cache.matches.filter(m=>finished.has(norm(m.status))&&Number.isInteger(m.homeScore)&&Number.isInteger(m.awayScore));
+ document.querySelector("#overview .grid .card:nth-child(4) .value").textContent=String(allDone.length);
+ document.querySelector("#overview .grid .card:nth-child(4) .hint").textContent="Completed matches loaded from Appwrite";
+ document.querySelector("#overview .columns .panel:first-child .empty").textContent="Connected to the Footyedge Appwrite database. Match records are loaded directly with public read-only access.";
+}
+function renderSection(id){
+ const key=document.getElementById(id).value,rows=cache.matches.filter(m=>m.competitionKey===key);
+ if(id==="fixture-comp"){
+  const done=rows.filter(m=>finished.has(norm(m.status))).sort((a,b)=>Date.parse(b.kickoffAt||0)-Date.parse(a.kickoffAt||0));
+  const next=rows.filter(m=>upcoming.has(norm(m.status))).sort((a,b)=>Date.parse(a.kickoffAt||"")-Date.parse(b.kickoffAt||""));
+  const render=m=>'<tr><td>'+esc(date(m.kickoffAt))+'</td><td>'+esc(m.homeLabel)+'</td><td>'+((finished.has(norm(m.status))&&Number.isInteger(m.homeScore)&&Number.isInteger(m.awayScore))?esc(m.homeScore+" - "+m.awayScore):"—")+'</td><td>'+esc(m.awayLabel)+'</td><td>'+esc(m.status||"—")+'</td></tr>';
+  document.getElementById("fixture-data").innerHTML='<p class="sub">'+rows.length+' records · '+done.length+' completed · '+next.length+' upcoming</p><h2>Upcoming</h2>'+(next.length?table(["KICKOFF","HOME","SCORE","AWAY","STATUS"],next.slice(0,40).map(render).join("")):'<div class="empty">No upcoming fixtures found for this competition.</div>')+'<h2 style="margin-top:24px">Results</h2>'+(done.length?table(["KICKOFF","HOME","SCORE","AWAY","STATUS"],done.slice(0,40).map(render).join("")):'<div class="empty">No completed results found.</div>');
+ }else{
+  const done=rows.filter(m=>finished.has(norm(m.status))&&Number.isInteger(m.homeScore)&&Number.isInteger(m.awayScore)&&m.homeTeamId&&m.awayTeamId);
+  const map=new Map();
+  const get=id=>{if(!map.has(id))map.set(id,{id,name:cache.teams.get(String(id))||id,p:0,w:0,d:0,l:0,gf:0,ga:0,hgf:0,hga:0,agf:0,aga:0,pts:0});return map.get(id);};
+  for(const m of done){const h=get(String(m.homeTeamId)),a=get(String(m.awayTeamId)),hs=m.homeScore,as=m.awayScore;h.p++;a.p++;h.gf+=hs;h.ga+=as;h.hgf+=hs;h.hga+=as;a.gf+=as;a.ga+=hs;a.agf+=as;a.aga+=hs;if(hs>as){h.w++;h.pts+=3;a.l++;}else if(hs<as){a.w++;a.pts+=3;h.l++;}else{h.d++;a.d++;h.pts++;a.pts++;}}
+  const sorted=[...map.values()].sort((a,b)=>b.pts-a.pts||(b.gf-b.ga)-(a.gf-a.ga)||b.gf-a.gf||a.name.localeCompare(b.name));
+  if(id==="table-comp")document.getElementById("table-data").innerHTML='<p class="sub">'+done.length+' completed matches used · standings calculated from results</p>'+(sorted.length?table(["#","TEAM","P","W","D","L","GF","GA","GD","PTS"],sorted.map((t,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(t.name)+'</td><td>'+t.p+'</td><td>'+t.w+'</td><td>'+t.d+'</td><td>'+t.l+'</td><td>'+t.gf+'</td><td>'+t.ga+'</td><td>'+(t.gf-t.ga)+'</td><td><b>'+t.pts+'</b></td></tr>').join("")):'<div class="empty">No completed match data available.</div>');
+  else document.getElementById("team-data").innerHTML='<p class="sub">'+done.length+' completed matches used · goals only, no forecasts</p>'+(sorted.length?table(["TEAM","P","GF","GA","HOME GF","HOME GA","AWAY GF","AWAY GA","GF/M"],sorted.map(t=>'<tr><td>'+esc(t.name)+'</td><td>'+t.p+'</td><td>'+t.gf+'</td><td>'+t.ga+'</td><td>'+t.hgf+'</td><td>'+t.hga+'</td><td>'+t.agf+'</td><td>'+t.aga+'</td><td>'+(t.p?(t.gf/t.p).toFixed(2):"—")+'</td></tr>').join("")):'<div class="empty">No completed match data available.</div>');
+ }
+}
+load().catch(error=>{
+ console.error("Public Appwrite data load failed",error);
+ for(const selector of ["#fixtures .panel","#competitions .panel","#teams .panel"])document.querySelector(selector).innerHTML='<div class="empty">Unable to read the Appwrite database. Check that public read permission is enabled for the required tables and that the website hostname is registered as an Appwrite Web platform. No API key is used by this site.<br><br>'+esc(error?.message||"Connection error")+'</div>';
+});
+</script>
+</body></html>
