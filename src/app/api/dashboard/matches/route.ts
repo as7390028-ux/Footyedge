@@ -64,11 +64,6 @@ export async function GET(request: NextRequest) {
         for (const row of rows) {
           if (row.season !== ACTIVE_SEASON || row.competitionKey !== competition.key) continue;
           if (row.providerId && isQuarantinedMatchId(row.providerId)) continue;
-          const status = (row.status || "").trim().toLowerCase().replace(/[\s_-]+/g, "");
-          const kickoff = Date.parse(row.kickoffAt || "");
-          if (requestedView === "live" && !LIVE.has(status)) continue;
-          if (requestedView === "upcoming" && (!UPCOMING.has(status) || !Number.isFinite(kickoff) || kickoff <= Date.now())) continue;
-          if (requestedView === "results" && !FINISHED.has(status)) continue;
           matches.push({ ...row, competitionName: competition.name });
         }
         if (rows.length < 100) break;
@@ -91,6 +86,17 @@ export async function GET(request: NextRequest) {
     }
     matches.length = 0;
     matches.push(...uniqueMatches.values());
+    const now = Date.now();
+    const filteredMatches = matches.filter(match => {
+      const status = (match.status || "").trim().toLowerCase().replace(/[\\s_-]+/g, "");
+      const kickoff = Date.parse(match.kickoffAt || "");
+      if (requestedView === "live") return LIVE.has(status);
+      if (requestedView === "upcoming") return UPCOMING.has(status) && Number.isFinite(kickoff) && kickoff > now;
+      if (requestedView === "results") return FINISHED.has(status);
+      return true;
+    });
+    matches.length = 0;
+    matches.push(...filteredMatches);
 
     matches.sort((a, b) => {
       const aTime = Date.parse(a.kickoffAt || "");
