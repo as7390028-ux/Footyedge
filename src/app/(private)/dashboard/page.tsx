@@ -133,7 +133,7 @@ interface TeamAnalyticsRow {
 type DashboardSummary = {
   season: string; competitions: number; matches: number; liveMatches: number;
   upcomingFixtures: number; completedMatches: number; teams: number;
-  predictions: number; lastUpdatedAt: string | null;
+  lastUpdatedAt: string | null;
 };
 
 export default function DashboardPage() {
