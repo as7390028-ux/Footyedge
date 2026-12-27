@@ -26,21 +26,28 @@ const LIVE = new Set(["live", "inplay", "1h", "2h", "ht", "halftime", "extratime
 const FINISHED = new Set(["finished", "played", "matchfinished", "fulltime", "ft", "completed", "aet", "afterextratime", "pen", "afterpenalties"]);
 const UPCOMING = new Set(["scheduled", "upcoming", "notstarted", "ns", "fixture", "timed", "tbd", "pending"]);
 
+function jsonError(message: string, status: number) {
+  return NextResponse.json(
+    { ok: false, error: message },
+    { status, headers: { "Cache-Control": "private, no-store" } }
+  );
+}
+
 export async function GET(request: NextRequest) {
   const member = await getAuthenticatedMember();
-  if (!member) return NextResponse.json({ ok: false, error: "Authentication and approved membership are required." }, { status: 401 });
+  if (!member) return jsonError("Authentication and approved membership are required.", 401);
 
   const tableId = resolveTableId("matches");
-  if (!tableId) return NextResponse.json({ ok: false, error: "Matches table is not configured." }, { status: 500 });
+  if (!tableId) return jsonError("Matches table is not configured.", 500);
 
   const requestedView = request.nextUrl.searchParams.get("view") || "all";
   if (!["all", "live", "upcoming", "results"].includes(requestedView)) {
-    return NextResponse.json({ ok: false, error: "view must be all, live, upcoming or results." }, { status: 400 });
+    return jsonError("view must be all, live, upcoming or results.", 400);
   }
 
   const requestedCompetition = request.nextUrl.searchParams.get("competitionKey");
   if (requestedCompetition && !ALLOWED_COMPETITIONS.some(item => item.key === requestedCompetition)) {
-    return NextResponse.json({ ok: false, error: "Competition is outside the approved 2026/27 scope." }, { status: 400 });
+    return jsonError("Competition is outside the approved 2026/27 scope.", 400);
   }
 
   try {
@@ -144,9 +151,6 @@ export async function GET(request: NextRequest) {
     }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     console.error("Dashboard matches request failed.", error);
-    return NextResponse.json(
-      { ok: false, error: "Unable to load match records. Please try again." },
-      { status: 500, headers: { "Cache-Control": "private, no-store" } }
-    );
+    return jsonError("Unable to load match records. Please try again.", 500);
   }
 }
