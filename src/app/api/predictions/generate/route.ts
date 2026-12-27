@@ -7,12 +7,13 @@ import {
   canWrite, getAuthenticatedMember, getTablesDB, ID, resolveTableId
 } from "@/lib/appwrite/tablesdb";
 import { predictMatchFromResults, type CompletedMatch } from "@/lib/predictions/team-goals";
+import { attachTeamMatchXg, type TeamMatchMetricRow } from "@/lib/predictions/team-match-xg";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const MODEL_NAME = "footyedge-venue-poisson";
-const MODEL_VERSION = "0.1.0";
+const MODEL_NAME = "footyedge-xg-poisson";
+const MODEL_VERSION = "0.2.0";
 const PAGE_SIZE = 100;
 const UPCOMING_STATUSES = new Set(["scheduled", "upcoming", "not started", "fixture", "timed"]);
 
@@ -83,7 +84,8 @@ export async function POST(request: NextRequest) {
 
   const matchesTableId = resolveTableId("matches");
   const predictionsTableId = resolveTableId("prediction_runs");
-  if (!matchesTableId || !predictionsTableId) return jsonError("Required Appwrite tables are not configured.", 500);
+  const teamStatsTableId = resolveTableId("team_match_stats");
+  if (!matchesTableId || !predictionsTableId || !teamStatsTableId) return jsonError("Required Appwrite tables are not configured.", 500);
 
   try {
     const { tablesDB, databaseId } = getTablesDB();
@@ -111,15 +113,37 @@ export async function POST(request: NextRequest) {
         !Number.isNaN(Date.parse(row.kickoffAt))
       );
 
-      const trainingMatches: CompletedMatch[] = validRows.map(row => ({
+      const statsPage = await tablesDB.listRows({
+        databaseId,
+        tableId: teamStatsTableId,
+        queries: [
+          Query.equal("season", ACTIVE_SEASON),
+          Query.equal("competitionKey", competition.key),
+          Query.limit(5000)
+        ]
+      });
+      const statsRows = (statsPage.rows || []) as unknown as TeamMatchMetricRow[];
+      const trainingMatches: CompletedMatch[] = attachTeamMatchXg(validRows.map(row => ({
+        providerId: row.providerId,
+        homeTeamId: row.homeTeamId,
+        awayTeamId: row.awayTeamId,
         competitionKey: competition.key,
         season: row.season || "",
         kickoffAt: row.kickoffAt || "",
         status: row.status || "",
-        homeTeamId: row.homeTeamId || "",
-        awayTeamId: row.awayTeamId || "",
         homeScore: Number.isInteger(row.homeScore) ? row.homeScore as number : null,
         awayScore: Number.isInteger(row.awayScore) ? row.awayScore as number : null
+      })), statsRows).map(match => ({
+        competitionKey: match.competitionKey || competition.key,
+        season: match.season || "",
+        kickoffAt: match.kickoffAt || "",
+        status: match.status || "",
+        homeTeamId: match.homeTeamId || "",
+        awayTeamId: match.awayTeamId || "",
+        homeScore: match.homeScore ?? null,
+        awayScore: match.awayScore ?? null,
+        homeXg: match.homeXg ?? null,
+        awayXg: match.awayXg ?? null
       }));
 
       const fixtures = validRows
@@ -163,7 +187,9 @@ export async function POST(request: NextRequest) {
           const expectedGoals = {
             home: prediction.expectedHomeGoals,
             away: prediction.expectedAwayGoals,
-            mostLikelyScore: prediction.forecast.mostLikelyScore
+            mostLikelyScore: prediction.forecast.mostLikelyScore,
+            scorelines: prediction.forecast.scorelines,
+            probabilityMassCaptured: prediction.forecast.probabilityMassCaptured
           };
           await tablesDB.createRow({
             databaseId,
@@ -176,7 +202,7 @@ export async function POST(request: NextRequest) {
               expectedGoals: JSON.stringify(expectedGoals),
               featureSnapshot: JSON.stringify(prediction.featureSnapshot),
               generatedAt: new Date().toISOString(),
-              methodology: "Venue-split team goals with independent Poisson score model"
+              methodology: "Venue-split team xG/xGA with goals fallback and independent Poisson score model"
             }
           });
           created += 1;
