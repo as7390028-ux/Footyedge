@@ -137,7 +137,7 @@ export async function GET(request: NextRequest) {
       xgPerMatch: row.xgMatches ? Number((row.xgTotal / row.xgMatches).toFixed(2)) : null,
       homeXgPerMatch: row.homeXgMatches ? Number((row.homeXg / row.homeXgMatches).toFixed(2)) : null,
       awayXgPerMatch: row.awayXgMatches ? Number((row.awayXg / row.awayXgMatches).toFixed(2)) : null
-    })).sort((a,b) => b.points - a.points || b.goalsFor - a.goalsFor);
+    })).sort((a,b) => b.goalsFor - a.goalsFor || b.played - a.played || a.teamName.localeCompare(b.teamName));
     return NextResponse.json({ ok: true, season: ACTIVE_SEASON, competitionKey: requested || "all", completedMatches: completed.length, xgCoverageTeams: teams.filter(team => team.xgMatches > 0).length, teams });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unable to calculate team analytics.";
