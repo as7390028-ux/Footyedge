@@ -160,6 +160,7 @@ async function main() {
       competitionKey: target.competitionKey!,
       actual,
       predicted: outcomeProbabilities.indexOf(Math.max(...outcomeProbabilities)),
+      baselinePredicted,
       brier,
       logLoss: -Math.log(clamp(outcomeProbabilities[actual])),
       bttsBrier: (probabilities.bothTeamsToScore - actualBtts) ** 2,
