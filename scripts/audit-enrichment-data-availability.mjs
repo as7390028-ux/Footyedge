@@ -22,7 +22,8 @@ while(true){
 const finishedStatus=new Set(["finished","match finished","played","ft","full time","after extra time","after penalties"]);
 const norm=v=>String(v??"").normalize("NFKD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
 const finished=matches.filter(m=>finishedStatus.has(norm(m.status)));
-const matchByProvider=new Map(matches.filter(m=>m.providerId).map(m=>[String(m.providerId),m])); const matchByDocument=new Map(matches.filter(m=>m.$id).map(m=>[String(m.$id),m]));\nconst competitionByMatch=new Map();
+const matchByProvider=new Map(matches.filter(m=>m.providerId).map(m=>[String(m.providerId),m])); const matchByDocument=new Map(matches.filter(m=>m.$id).map(m=>[String(m.$id),m]));
+const competitionByMatch=new Map();
 const finishedMatchKeys=new Set();
 for(const m of matches){
  const comp=String(m.competitionKey??m.competition??"unknown");
