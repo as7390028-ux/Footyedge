@@ -194,7 +194,9 @@ for (const competition of ALLOWED_COMPETITIONS) {
             expectedGoals: JSON.stringify({
               home: prediction.expectedHomeGoals,
               away: prediction.expectedAwayGoals,
-              mostLikelyScore: prediction.forecast.mostLikelyScore
+              mostLikelyScore: prediction.forecast.mostLikelyScore,
+              scorelines: prediction.forecast.scorelines,
+              probabilityMassCaptured: prediction.forecast.probabilityMassCaptured
             }),
             featureSnapshot: JSON.stringify(prediction.featureSnapshot),
             generatedAt: new Date().toISOString(),
