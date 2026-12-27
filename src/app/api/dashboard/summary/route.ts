@@ -21,7 +21,7 @@ type MatchRow = {
 const normalizeStatus = (value: unknown) => String(value ?? "").trim().toLowerCase().replace(/[\\s_-]+/g, "");
 const LIVE_STATUSES = new Set(["live", "inplay", "1h", "2h", "ht", "halftime", "extratime", "penalties"]);
 const UPCOMING_STATUSES = new Set(["scheduled", "upcoming", "notstarted", "ns", "fixture", "timed", "tbd", "pending"]);
-const FINISHED_STATUSES = new Set(["finished", "played", "matchfinished", "fulltime", "ft", "completed", "aet", "afterextratime", "pen", "penalties", "afterpenalties"]);
+const FINISHED_STATUSES = new Set(["finished", "played", "matchfinished", "fulltime", "ft", "completed", "aet", "afterextratime", "pen", "afterpenalties"]);
 
 export async function GET() {
   const member = await getAuthenticatedMember();
@@ -65,7 +65,7 @@ export async function GET() {
           if (row.providerId && isQuarantinedMatchId(row.providerId)) continue;
           summary.matches += 1;
           if (row.providerId) matchIds.add(row.providerId);
-          const status = (row.status || "").trim().toLowerCase().replace(/[\s-]+/g, "_");
+          const status = normalizeStatus(row.status);
           if (LIVE_STATUSES.has(status)) summary.liveMatches += 1;
           if (UPCOMING_STATUSES.has(status) && row.kickoffAt && Date.parse(row.kickoffAt) > Date.now()) summary.upcomingFixtures += 1;
           if (FINISHED_STATUSES.has(status)) summary.completedMatches += 1;
