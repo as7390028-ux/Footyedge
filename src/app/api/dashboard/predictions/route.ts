@@ -17,6 +17,8 @@ type PredictionRow = {
   featureSnapshot?: string;
 };
 type MatchRow = {
+  $id?: string;
+  $updatedAt?: string;
   providerId?: string;
   season?: string;
   competitionKey?: string;
@@ -62,7 +64,17 @@ export async function GET() {
       });
       const pageMatches = (matchPage.rows || []) as unknown as (MatchRow & { $id?: string })[];
       for (const match of pageMatches) {
-        if (match.providerId && match.competitionKey && ALLOWED_COMPETITIONS.some(item => item.key === match.competitionKey) && !isQuarantinedMatchId(match.providerId)) matchMap.set(match.providerId, match);
+        if (!match.providerId || !match.competitionKey ||
+            !ALLOWED_COMPETITIONS.some(item => item.key === match.competitionKey) ||
+            isQuarantinedMatchId(match.providerId)) continue;
+        const previous = matchMap.get(match.providerId) as (MatchRow & { $id?: string; $updatedAt?: string }) | undefined;
+        const updatedAt = Date.parse(match.$updatedAt || "");
+        const previousUpdatedAt = Date.parse(previous?.$updatedAt || "");
+        if (!previous ||
+            (Number.isFinite(updatedAt) && (!Number.isFinite(previousUpdatedAt) || updatedAt > previousUpdatedAt)) ||
+            (updatedAt === previousUpdatedAt && (match.$id || "").localeCompare(previous.$id || "") > 0)) {
+          matchMap.set(match.providerId, match);
+        }
       }
       if (pageMatches.length < 100) break;
       matchCursor = pageMatches[pageMatches.length - 1]?.$id;
