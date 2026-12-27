@@ -1,11 +1,6 @@
 name: Footyedge shots coverage audit
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "scripts/audit-shots-coverage.mjs"
-      - ".github/workflows/audit-shots-coverage.yml"
   workflow_dispatch:
 
 permissions:
