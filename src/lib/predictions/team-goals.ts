@@ -60,8 +60,8 @@ const ACTIVE_SEASON = "2026/27";
 const MINIMUM_VENUE_MATCHES = 3;
 const PRIOR_MATCHES = 3;
 const FINISHED_STATUSES = new Set([
-  "finished", "complete", "completed", "ft", "aet", "after extra time",
-  "pen", "penalties", "after penalties"
+  "finished", "played", "matchfinished", "complete", "completed", "fulltime", "ft",
+  "aet", "afterextratime", "pen", "penalties", "afterpenalties"
 ]);
 
 function emptySplit(): TeamSplit {
@@ -69,7 +69,7 @@ function emptySplit(): TeamSplit {
 }
 
 function isFinished(match: CompletedMatch): boolean {
-  return FINISHED_STATUSES.has(match.status.trim().toLowerCase()) &&
+  return FINISHED_STATUSES.has(match.status.trim().toLowerCase().replace(/[\\s_-]+/g, "")) &&
     Number.isInteger(match.homeScore) && Number.isInteger(match.awayScore) &&
     match.homeScore !== null && match.awayScore !== null &&
     match.homeScore >= 0 && match.awayScore >= 0;
