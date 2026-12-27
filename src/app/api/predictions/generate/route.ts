@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 const MODEL_NAME = "footyedge-xg-poisson";
 const MODEL_VERSION = "0.2.0";
 const PAGE_SIZE = 100;
-const UPCOMING_STATUSES = new Set(["scheduled", "upcoming", "not started", "fixture", "timed"]);
+const UPCOMING_STATUSES = new Set(["scheduled", "upcoming", "not_started", "ns", "fixture", "timed", "tbd", "pending"]);
 
 type MatchRow = {
   $id: string;
@@ -169,7 +169,7 @@ export async function POST(request: NextRequest) {
 
       const fixtures = validRows
         .filter(row => {
-          const status = (row.status || "").trim().toLowerCase();
+          const status = (row.status || "").trim().toLowerCase().replace(/[\s-]+/g, "_");
           const kickoff = Date.parse(row.kickoffAt || "");
           return UPCOMING_STATUSES.has(status) && Number.isFinite(kickoff) && kickoff > now;
         })
