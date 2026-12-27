@@ -15,6 +15,7 @@ function jsonError(message: string, status: number) {
 
 type MatchRow = {
   $id: string;
+  $updatedAt?: string;
   providerId?: string;
   season?: string;
   competitionKey?: string;
@@ -53,7 +54,7 @@ export async function GET(request: NextRequest) {
     };
 
     let cursor: string | undefined;
-    const processedMatchIds = new Set<string>();
+    const matchRows: MatchRow[] = [];
     while (true) {
       const queries = [
         Query.equal("season", ACTIVE_SEASON),
@@ -63,28 +64,41 @@ export async function GET(request: NextRequest) {
       ];
       const page = await tablesDB.listRows({ databaseId, tableId: matchesTableId, queries });
       const rows = (page.rows || []) as unknown as MatchRow[];
-      for (const match of rows) {
-        if (match.season !== ACTIVE_SEASON || match.competitionKey !== competition.key) continue;
-        if (match.providerId && isQuarantinedMatchId(match.providerId)) continue;
-        const matchKey = match.providerId || match.$id;
-        if (processedMatchIds.has(matchKey)) continue;
-        processedMatchIds.add(matchKey);
-        const status = (match.status || "").trim().toLowerCase().replace(/[\s_-]+/g, "");
-        if (!FINISHED.has(status) || !Number.isInteger(match.homeScore) || !Number.isInteger(match.awayScore) ||
-            (match.homeScore as number) < 0 || (match.awayScore as number) < 0 ||
-            !match.homeTeamId || !match.awayTeamId || match.homeTeamId === match.awayTeamId) continue;
-        const home = ensure(match.homeTeamId);
-        const away = ensure(match.awayTeamId);
-        home.played++; away.played++;
-        home.goalsFor += match.homeScore as number; home.goalsAgainst += match.awayScore as number;
-        away.goalsFor += match.awayScore as number; away.goalsAgainst += match.homeScore as number;
-        if ((match.homeScore as number) > (match.awayScore as number)) { home.won++; home.points += 3; away.lost++; }
-        else if ((match.homeScore as number) < (match.awayScore as number)) { away.won++; away.points += 3; home.lost++; }
-        else { home.drawn++; away.drawn++; home.points++; away.points++; }
-      }
+      matchRows.push(...rows.filter(match =>
+        match.season === ACTIVE_SEASON &&
+        match.competitionKey === competition.key &&
+        (!match.providerId || !isQuarantinedMatchId(match.providerId))
+      ));
       if (rows.length < 100) break;
       cursor = rows[rows.length - 1]?.$id;
       if (!cursor) throw new Error("Match pagination stopped because the last row had no ID.");
+    }
+
+    const uniqueMatches = new Map<string, MatchRow>();
+    for (const match of matchRows) {
+      const key = match.providerId || match.$id;
+      const previous = uniqueMatches.get(key);
+      const updatedAt = Date.parse(match.$updatedAt || "");
+      const previousUpdatedAt = Date.parse(previous?.$updatedAt || "");
+      if (!previous ||
+          (Number.isFinite(updatedAt) && (!Number.isFinite(previousUpdatedAt) || updatedAt > previousUpdatedAt)) ||
+          (updatedAt === previousUpdatedAt && match.$id.localeCompare(previous.$id) > 0)) {
+        uniqueMatches.set(key, match);
+      }
+    }
+    for (const match of uniqueMatches.values()) {
+      const status = (match.status || "").trim().toLowerCase().replace(/[\\s_-]+/g, "");
+      if (!FINISHED.has(status) || !Number.isInteger(match.homeScore) || !Number.isInteger(match.awayScore) ||
+          (match.homeScore as number) < 0 || (match.awayScore as number) < 0 ||
+          !match.homeTeamId || !match.awayTeamId || match.homeTeamId === match.awayTeamId) continue;
+      const home = ensure(match.homeTeamId);
+      const away = ensure(match.awayTeamId);
+      home.played++; away.played++;
+      home.goalsFor += match.homeScore as number; home.goalsAgainst += match.awayScore as number;
+      away.goalsFor += match.awayScore as number; away.goalsAgainst += match.homeScore as number;
+      if ((match.homeScore as number) > (match.awayScore as number)) { home.won++; home.points += 3; away.lost++; }
+      else if ((match.homeScore as number) < (match.awayScore as number)) { away.won++; away.points += 3; home.lost++; }
+      else { home.drawn++; away.drawn++; home.points++; away.points++; }
     }
 
     if (teamsTableId && standings.size) {
