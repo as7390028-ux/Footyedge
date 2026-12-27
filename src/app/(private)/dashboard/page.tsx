@@ -77,6 +77,14 @@ interface PredictionView {
   expectedGoals: { home?: number; away?: number; mostLikelyScore?: { homeGoals: number; awayGoals: number } } | null;
 }
 
+interface TeamAnalyticsRow {
+  teamId: string; teamName: string; played: number; homePlayed: number; awayPlayed: number;
+  goalsFor: number; goalsAgainst: number; homeGoalsFor: number; awayGoalsFor: number;
+  xgTotal: number; xgMatches: number; homeXg: number; awayXg: number;
+  goalsForPerMatch: number; goalsAgainstPerMatch: number;
+  xgPerMatch: number | null; homeXgPerMatch: number | null; awayXgPerMatch: number | null;
+}
+
 type DashboardSummary = {
   season: string; competitions: number; matches: number; liveMatches: number;
   upcomingFixtures: number; completedMatches: number; teams: number;
@@ -94,6 +102,9 @@ export default function DashboardPage() {
   const [predictionRows, setPredictionRows] = useState<PredictionView[]>([]);
   const [predictionRowsLoading, setPredictionRowsLoading] = useState(false);
   const [predictionRowsError, setPredictionRowsError] = useState<string | null>(null);
+  const [teamAnalytics, setTeamAnalytics] = useState<TeamAnalyticsRow[]>([]);
+  const [teamAnalyticsLoading, setTeamAnalyticsLoading] = useState(false);
+  const [teamAnalyticsError, setTeamAnalyticsError] = useState<string | null>(null);
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [summaryLoading, setSummaryLoading] = useState(true);
   const [summaryError, setSummaryError] = useState<string | null>(null);
@@ -207,6 +218,28 @@ export default function DashboardPage() {
       }
     };
     void loadStandings();
+    return () => { mounted = false; };
+  }, [active, selectedCompetitionKey]);
+
+  useEffect(() => {
+    if (active !== "Team analytics") return;
+    let mounted = true;
+    const loadTeamAnalytics = async () => {
+      setTeamAnalyticsLoading(true);
+      setTeamAnalyticsError(null);
+      try {
+        const params = selectedCompetitionKey ? "?competitionKey=" + encodeURIComponent(selectedCompetitionKey) : "";
+        const response = await fetch("/api/dashboard/team-analytics" + params, { credentials: "same-origin", cache: "no-store" });
+        const payload = await response.json();
+        if (!response.ok || !payload.ok) throw new Error(payload.error || "Team analytics could not be loaded.");
+        if (mounted) setTeamAnalytics(Array.isArray(payload.teams) ? payload.teams as TeamAnalyticsRow[] : []);
+      } catch (error) {
+        if (mounted) setTeamAnalyticsError(error instanceof Error ? error.message : "Team analytics could not be loaded.");
+      } finally {
+        if (mounted) setTeamAnalyticsLoading(false);
+      }
+    };
+    void loadTeamAnalytics();
     return () => { mounted = false; };
   }, [active, selectedCompetitionKey]);
 
@@ -326,7 +359,14 @@ export default function DashboardPage() {
                 <div className="forecast-teams"><strong>{row.homeTeamName}</strong><span>{row.expectedGoals && Number.isFinite(row.expectedGoals.home) ? row.expectedGoals.home?.toFixed(2) : "—"} : {row.expectedGoals && Number.isFinite(row.expectedGoals.away) ? row.expectedGoals.away?.toFixed(2) : "—"}</span><strong>{row.awayTeamName}</strong></div>
                 <div className="forecast-probabilities"><span>Home {row.probabilities?.homeWin !== undefined ? (row.probabilities.homeWin * 100).toFixed(1) + "%" : "—"}</span><span>Draw {row.probabilities?.draw !== undefined ? (row.probabilities.draw * 100).toFixed(1) + "%" : "—"}</span><span>Away {row.probabilities?.awayWin !== undefined ? (row.probabilities.awayWin * 100).toFixed(1) + "%" : "—"}</span></div>
               </article>)}</div>}
-            </section></> : active === "Competitions" ? <section className="panel full-panel"><div className="panel-header"><div><div className="panel-kicker">2026/27 LEAGUE TABLE</div><h2>{selectedCompetition === "All approved competitions" ? "Premier League" : selectedCompetition}</h2><p>Calculated from completed, verified match scores. Three points for a win.</p></div><span className="count-pill">{standings.length} TEAMS</span></div>
+            </section></> : active === "Team analytics" ? <section className="panel full-panel">
+            <div className="panel-header"><div><div className="panel-kicker">2026/27 TEAM PERFORMANCE</div><h2>Team analytics</h2><p>Completed-match goals and available expected-goals data, with home and away splits.</p></div><span className="count-pill">{teamAnalytics.length} TEAMS</span></div>
+            {teamAnalyticsLoading && <div className="empty-panel"><p className="empty-copy">Calculating team statistics…</p></div>}
+            {teamAnalyticsError && <div className="prediction-alert prediction-alert-error">{teamAnalyticsError}</div>}
+            {!teamAnalyticsLoading && !teamAnalyticsError && teamAnalytics.length === 0 && <EmptyPanel title="No team statistics available" detail="Team analytics will appear when completed match scores and team-level statistics are available."/>}
+            {teamAnalytics.length > 0 && <div className="standings-wrap"><table className="standings-table"><thead><tr><th>#</th><th>TEAM</th><th>P</th><th>GF</th><th>GA</th><th>HOME GF</th><th>AWAY GF</th><th>xG/Match</th><th>HOME xG</th><th>AWAY xG</th></tr></thead><tbody>{teamAnalytics.map((team,index)=><tr key={team.teamId}><td>{index+1}</td><td><strong>{team.teamName}</strong></td><td>{team.played}</td><td>{team.goalsFor}</td><td>{team.goalsAgainst}</td><td>{team.homeGoalsFor}</td><td>{team.awayGoalsFor}</td><td>{team.xgPerMatch === null ? "—" : team.xgPerMatch.toFixed(2)}</td><td>{team.homeXgPerMatch === null ? "—" : team.homeXgPerMatch.toFixed(2)}</td><td>{team.awayXgPerMatch === null ? "—" : team.awayXgPerMatch.toFixed(2)}</td></tr>)}</tbody></table></div>}
+            <p className="prediction-note">xG values are shown only when matching full-match team statistics exist. A dash means data is unavailable, not zero.</p>
+          </section> : active === "Competitions" ? <section className="panel full-panel"><div className="panel-header"><div><div className="panel-kicker">2026/27 LEAGUE TABLE</div><h2>{selectedCompetition === "All approved competitions" ? "Premier League" : selectedCompetition}</h2><p>Calculated from completed, verified match scores. Three points for a win.</p></div><span className="count-pill">{standings.length} TEAMS</span></div>
             {standingsLoading && <div className="empty-panel"><p className="empty-copy">Calculating standings…</p></div>}
             {standingsError && <div className="prediction-alert prediction-alert-error">{standingsError}</div>}
             {!standingsLoading && !standingsError && standings.length === 0 && <EmptyPanel title="No completed results yet" detail="The table will populate when completed 2026/27 match scores are available for this competition."/>}
