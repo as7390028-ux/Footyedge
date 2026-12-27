@@ -131,7 +131,8 @@ async function main() {
       competitionKey: target.competitionKey!,
       season: ACTIVE_SEASON,
       homeTeamId: target.homeTeamId!,
-      awayTeamId: target.awayTeamId!
+      awayTeamId: target.awayTeamId!,
+      kickoffAt: target.kickoffAt!
     });
     if (!prediction) {
       insufficient++;
