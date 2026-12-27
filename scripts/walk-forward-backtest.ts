@@ -1,6 +1,6 @@
 import { Client, Query, TablesDB } from "node-appwrite";
 import { predictMatchFromResults, type CompletedMatch } from "../src/lib/predictions/team-goals";
-import { ACTIVE_SEASON, ALLOWED_COMPETITIONS } from "../src/lib/competitions";
+import { ACTIVE_SEASON, ALLOWED_COMPETITIONS } from "../src/lib/competitions";\nimport { attachTeamMatchXg, type TeamMatchMetricRow } from "../src/lib/predictions/team-match-xg";
 
 type MatchRow = {
   $id: string; providerId?: string; competitionKey?: string; season?: string;
@@ -11,7 +11,7 @@ const endpoint=process.env.APPWRITE_ENDPOINT||"https://sgp.cloud.appwrite.io/v1"
 const projectId=process.env.APPWRITE_PROJECT_ID||"6b24fef5000f5d237cd9";
 const databaseId=process.env.APPWRITE_DATABASE_ID;
 const apiKey=process.env.APPWRITE_API_KEY;
-const matchesTableId=process.env.APPWRITE_TABLE_MATCHES||"matches";
+const matchesTableId=process.env.APPWRITE_TABLE_MATCHES||"matches";\nconst teamStatsTableId=process.env.APPWRITE_TABLE_TEAM_MATCH_STATS||"team_match_stats";
 if(!databaseId||!apiKey) throw new Error("Missing APPWRITE_DATABASE_ID or APPWRITE_API_KEY.");
 const client=new Client().setEndpoint(endpoint).setProject(projectId).setKey(apiKey);
 const db=new TablesDB(client);
@@ -28,6 +28,17 @@ async function listCompetitionMatches(key:string):Promise<MatchRow[]>{
  }
  return rows;
 }
+async function listCompetitionTeamStats(key:string):Promise<TeamMatchMetricRow[]>{
+ const rows:TeamMatchMetricRow[]=[];let cursor:string|undefined;
+ while(true){
+  const queries=[Query.equal("season",ACTIVE_SEASON),Query.equal("competitionKey",key),Query.limit(100),...(cursor?[Query.cursorAfter(cursor)]:[])];
+  const page=await db.listRows({databaseId:databaseId!,tableId:teamStatsTableId,queries});
+  const batch=(page.rows||[]) as unknown as Array<TeamMatchMetricRow & {$id?:string}>;rows.push(...batch);
+  if(batch.length<100)break;
+  cursor=batch[batch.length-1]?.$id;if(!cursor)throw new Error("Team stats pagination cursor missing.");
+ }
+ return rows;
+}
 const clamp=(v:number)=>Math.min(1-1e-15,Math.max(1e-15,v));
 const mean=(a:number[])=>a.length?a.reduce((s,v)=>s+v,0)/a.length:null;
 async function main(){
@@ -36,7 +47,7 @@ async function main(){
  for(const competition of ALLOWED_COMPETITIONS){const batch=await listCompetitionMatches(competition.key);rowsByCompetition.push({competitionKey:competition.key,rows:batch.length});all.push(...batch);}
  const statusCounts:Record<string,number>={};for(const row of all){const status=normalize(row.status||"blank");statusCounts[status]=(statusCounts[status]||0)+1;}
  const seen=new Set<string>();
- const matches=all.filter(m=>{
+ const matches=enrichedAll.filter(m=>{
   const key=String(m.providerId||"");if(!key||seen.has(key))return false;seen.add(key);
   return m.season===ACTIVE_SEASON&&m.competitionKey&&m.homeTeamId&&m.awayTeamId&&m.homeTeamId!==m.awayTeamId&&
    Number.isFinite(Date.parse(m.kickoffAt||""))&&finishedStatuses.has(normalize(m.status||""))&&
@@ -84,8 +95,8 @@ async function main(){
   return {competitionKey:c.key,evaluated:rows.length,outcomeAccuracy:mean(rows.map(r=>Number(r.actual===r.predicted))),brier:mean(rows.map(r=>r.brier)),goalsMAE:mean(rows.flatMap(r=>[r.homeGoalsError,r.awayGoalsError]))};
  }).filter(r=>r.evaluated>0);
  const report={
-  status:"success",mode:"read-only-walk-forward",season:ACTIVE_SEASON,model:"venue-split-goals-v1",
-  rowsRead:all.length,rowsByCompetition,statusCounts,sampleRows:all.slice(0,6).map(m=>({providerId:m.providerId,competitionKey:m.competitionKey,season:m.season,status:m.status,kickoffAt:m.kickoffAt,homeScore:m.homeScore,awayScore:m.awayScore})),finishedMatchesAvailable:matches.length,evaluatedPredictions:evaluated.length,skippedInsufficientHistory:insufficient,
+  status:"success",mode:"read-only-walk-forward",season:ACTIVE_SEASON,model:"venue-split-xg-v2",
+  rowsRead:all.length,teamStatsRowsRead:allStats.length,rowsByCompetition,statusCounts,sampleRows:enrichedAll.slice(0,6).map(m=>({providerId:m.providerId,competitionKey:m.competitionKey,season:m.season,status:m.status,kickoffAt:m.kickoffAt,homeScore:m.homeScore,awayScore:m.awayScore})),finishedMatchesAvailable:matches.length,finishedMatchesWithXg:matches.filter(m=>Number.isFinite(m.homeXg)&&Number.isFinite(m.awayXg)).length,evaluatedPredictions:evaluated.length,skippedInsufficientHistory:insufficient,
   metrics:{
    outcomeAccuracy:mean(evaluated.map(r=>Number(r.actual===r.predicted))),
    multiclassBrierScore:mean(evaluated.map(r=>r.brier)),
@@ -105,7 +116,7 @@ async function main(){
   appendFileSync(process.env.GITHUB_STEP_SUMMARY,[
    "# Footyedge walk-forward backtest","",
    "- Mode: READ ONLY — no database writes or provider requests",
-   "- Season: "+ACTIVE_SEASON,"- Finished matches available: "+matches.length,
+   "- Season: "+ACTIVE_SEASON,"- Finished matches available: "+matches.length,"- Finished matches with xG: "+matches.filter(m=>Number.isFinite(m.homeXg)&&Number.isFinite(m.awayXg)).length,"- Team-stat rows read: "+allStats.length,
    "- Evaluated: "+evaluated.length,"- Insufficient history: "+insufficient,"",
    "## Metrics","",
    "| Metric | Result |","|---|---:|",
