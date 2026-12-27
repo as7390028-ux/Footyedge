@@ -50,6 +50,7 @@ function EmptyPanel({ title, detail }: { title: string; detail: string }) {
 }
 
 type MatchRecord = { $id: string; providerId?: string; competitionKey?: string; competitionName: string; homeTeamId?: string; awayTeamId?: string; homeTeamName?: string; awayTeamName?: string; kickoffAt?: string; status?: string; homeScore?: number; awayScore?: number; };
+type MatchCentreDetails = { events: Record<string, unknown>[]; lineups: Record<string, unknown>[]; shots: Record<string, unknown>[]; teamStats: Record<string, unknown>[]; unavailable: string[]; };
 
 interface StandingRow {
   teamId: string;
@@ -103,6 +104,10 @@ export default function DashboardPage() {
   const [matchRecords, setMatchRecords] = useState<MatchRecord[]>([]);
   const [matchLoading, setMatchLoading] = useState(false);
   const [matchError, setMatchError] = useState<string | null>(null);
+  const [selectedMatchId, setSelectedMatchId] = useState("");
+  const [matchCentreDetails, setMatchCentreDetails] = useState<MatchCentreDetails | null>(null);
+  const [matchCentreLoading, setMatchCentreLoading] = useState(false);
+  const [matchCentreError, setMatchCentreError] = useState<string | null>(null);
   const [standings, setStandings] = useState<StandingRow[]>([]);
   const [standingsLoading, setStandingsLoading] = useState(false);
   const [standingsError, setStandingsError] = useState<string | null>(null);
@@ -157,7 +162,8 @@ export default function DashboardPage() {
     errors: { competitionKey: string; matchId: string; message: string }[];
   } | null>(null);
   const [predictionError, setPredictionError] = useState<string | null>(null);
-  const matchView = active === "Live centre" ? "live" : active === "Fixtures & results" ? fixtureMode : null;
+  const matchView = active === "Live centre" ? "live" : active === "Fixtures & results" ? fixtureMode : active === "Match centre" ? "all" : null;
+  const selectedMatch = matchRecords.find(match => (match.providerId || match.$id) === selectedMatchId) || null;
   const evaluatedPredictions = predictionRows.filter(row => ["finished", "full time", "ft", "completed", "aet", "after extra time", "pen", "penalties", "after penalties"].includes((row.status || "").toLowerCase().replace(/[\s_-]+/g, " ")) && Number.isInteger(row.homeScore) && Number.isInteger(row.awayScore));
   const scoredPredictions = evaluatedPredictions.filter(row => row.probabilities && row.probabilities.homeWin !== undefined && row.probabilities.draw !== undefined && row.probabilities.awayWin !== undefined);
   const correctOutcomePredictions = scoredPredictions.filter(row => { const p = row.probabilities!; const predicted = p.homeWin! >= p.draw! && p.homeWin! >= p.awayWin! ? "H" : p.draw! >= p.awayWin! ? "D" : "A"; const actual = (row.homeScore as number) > (row.awayScore as number) ? "H" : (row.homeScore as number) < (row.awayScore as number) ? "A" : "D"; return predicted === actual; });
@@ -177,7 +183,11 @@ export default function DashboardPage() {
         const response = await fetch("/api/dashboard/matches?" + params.toString(), { credentials: "same-origin", cache: "no-store" });
         const payload = await response.json();
         if (!response.ok || !payload.ok) throw new Error(payload.error || "Match records could not be loaded.");
-        if (mounted) setMatchRecords(Array.isArray(payload.matches) ? payload.matches as MatchRecord[] : []);
+        if (mounted) {
+          const nextMatches = Array.isArray(payload.matches) ? payload.matches as MatchRecord[] : [];
+          setMatchRecords(nextMatches);
+          setSelectedMatchId(current => current && nextMatches.some(match => (match.providerId || match.$id) === current) ? current : (nextMatches[0]?.providerId || nextMatches[0]?.$id || ""));
+        }
       } catch (error) {
         if (mounted) setMatchError(error instanceof Error ? error.message : "Match records could not be loaded.");
       } finally {
@@ -189,6 +199,37 @@ export default function DashboardPage() {
     return () => { mounted = false; clearInterval(refreshInterval); };
   }, [active, selectedCompetitionKey, fixtureMode, matchView]);
 
+
+  useEffect(() => {
+    if (active !== "Match centre" || !selectedMatchId || !selectedMatch?.competitionKey) {
+      setMatchCentreDetails(null);
+      return;
+    }
+    let mounted = true;
+    const loadDetails = async () => {
+      setMatchCentreLoading(true);
+      setMatchCentreError(null);
+      try {
+        const params = new URLSearchParams({ matchId: selectedMatchId, competitionKey: selectedMatch.competitionKey! });
+        const response = await fetch("/api/dashboard/match-centre?" + params.toString(), { credentials: "same-origin", cache: "no-store" });
+        const payload = await response.json();
+        if (!response.ok || !payload.ok) throw new Error(payload.error || "Match details could not be loaded.");
+        if (mounted) setMatchCentreDetails({
+          events: Array.isArray(payload.events) ? payload.events : [],
+          lineups: Array.isArray(payload.lineups) ? payload.lineups : [],
+          shots: Array.isArray(payload.shots) ? payload.shots : [],
+          teamStats: Array.isArray(payload.teamStats) ? payload.teamStats : [],
+          unavailable: Array.isArray(payload.unavailable) ? payload.unavailable : []
+        });
+      } catch (error) {
+        if (mounted) setMatchCentreError(error instanceof Error ? error.message : "Match details could not be loaded.");
+      } finally {
+        if (mounted) setMatchCentreLoading(false);
+      }
+    };
+    void loadDetails();
+    return () => { mounted = false; };
+  }, [active, selectedMatchId, selectedMatch?.competitionKey]);
 
   useEffect(() => {
     if (active !== "Predictions" && active !== "Prediction performance") return;
@@ -328,11 +369,25 @@ export default function DashboardPage() {
             {matchLoading && <div className="empty-panel"><p className="empty-copy">Loading match records…</p></div>}
             {matchError && <div className="prediction-alert prediction-alert-error">{matchError}</div>}
             {!matchLoading && !matchError && matchRecords.length === 0 && <EmptyPanel title="No matching records" detail={active === "Live centre" ? "No matches currently have a recognised live status." : fixtureMode === "upcoming" ? "No upcoming fixtures match this filter. Completed Conference League matchdays are not treated as upcoming fixtures." : "No completed match results match this filter."}/>}
-            {matchRecords.length > 0 && <div className="match-list">{matchRecords.map((match) => <div className="match-row" key={match.$id}>
+            {matchRecords.length > 0 && <div className="match-list">{matchRecords.map((match) => <div className={`match-row ${active === "Match centre" && selectedMatchId === (match.providerId || match.$id) ? "match-row-selected" : ""}`} key={match.$id} onClick={active === "Match centre" ? () => setSelectedMatchId(match.providerId || match.$id) : undefined} role={active === "Match centre" ? "button" : undefined} tabIndex={active === "Match centre" ? 0 : undefined} onKeyDown={active === "Match centre" ? (event) => { if (event.key === "Enter" || event.key === " ") setSelectedMatchId(match.providerId || match.$id); } : undefined}>
               <div className="match-meta"><span>{match.competitionName}</span><span>{match.kickoffAt ? new Date(match.kickoffAt).toLocaleString() : "Kickoff unavailable"}</span></div>
               <div className="match-teams"><strong>{match.homeTeamName || match.homeTeamId || "Home team"}</strong><span className="match-score">{Number.isInteger(match.homeScore) ? match.homeScore : "—"} : {Number.isInteger(match.awayScore) ? match.awayScore : "—"}</span><strong>{match.awayTeamName || match.awayTeamId || "Away team"}</strong></div>
               <div className="match-status">{(match.status || "Status unavailable").replace(/_/g, " ").toUpperCase()}</div>
             </div>)}</div>}
+            {active === "Match centre" && <section className="panel match-detail-panel">
+              <div className="panel-header"><div><div className="panel-kicker">SELECTED MATCH</div><h2>{selectedMatch ? selectedMatch.homeTeamName + " vs " + selectedMatch.awayTeamName : "Choose a match"}</h2><p>{selectedMatch ? selectedMatch.competitionName + " · " + (selectedMatch.kickoffAt ? new Date(selectedMatch.kickoffAt).toLocaleString() : "Kickoff unavailable") : "Select a match above to inspect its match data."}</p></div><span className="count-pill">{selectedMatch?.status || "NO MATCH"}</span></div>
+              {matchCentreLoading && <div className="empty-panel"><p className="empty-copy">Loading events, lineups, shots and team statistics…</p></div>}
+              {matchCentreError && <div className="prediction-alert prediction-alert-error">{matchCentreError}</div>}
+              {!matchCentreLoading && !matchCentreError && matchCentreDetails && <div className="match-detail-grid">
+                {([{key:"events",label:"MATCH EVENTS"},{key:"lineups",label:"STARTING LINEUPS & SUBSTITUTES"},{key:"shots",label:"SHOT DATA"},{key:"teamStats",label:"TEAM STATISTICS"}] as const).map(section => {
+                  const rows = matchCentreDetails[section.key];
+                  return <article className="panel match-detail-card" key={section.key}><div className="panel-header"><div><div className="panel-kicker">{section.label}</div><h2>{rows.length} RECORDS</h2></div></div>
+                    {rows.length === 0 ? <p className="prediction-note">No records returned for this match.</p> : <div className="match-detail-records">{rows.slice(0,20).map((row,index) => <details key={String(row.$id || index)}><summary>Record {index + 1}</summary><pre>{JSON.stringify(row, null, 2)}</pre></details>)}</div>}
+                  </article>;
+                })}
+              </div>}
+              {matchCentreDetails?.unavailable.length ? <p className="prediction-note">Some tables could not be queried: {matchCentreDetails.unavailable.join(", ")}.</p> : null}
+            </section>}
           </section> : active === "Overview" ? <>
             <section className="stat-grid">
               <article className="stat-card"><div className="stat-top"><span>LIVE MATCHES</span><Activity size={16}/></div><div className="stat-value">{summaryLoading ? "…" : summary ? summary.liveMatches.toLocaleString() : "—"}</div><div className="stat-foot"><span className="muted-status">Current live status</span></div></article>
