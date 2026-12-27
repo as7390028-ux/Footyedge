@@ -2,6 +2,12 @@ name: Footyedge walk-forward prediction backtest
 
 on:
   workflow_dispatch:
+    inputs:
+      confirm_read_only_backtest:
+        description: "Confirm xG walk-forward backtest (uses Appwrite database read quota)"
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
