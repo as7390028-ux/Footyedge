@@ -2,13 +2,6 @@ name: Footyedge walk-forward prediction backtest
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - "scripts/walk-forward-backtest.ts"
-      - "src/lib/predictions/team-goals.ts"
-      - "src/lib/predictions/poisson.ts"
-      - ".github/workflows/walk-forward-backtest.yml"
 
 permissions:
   contents: read
