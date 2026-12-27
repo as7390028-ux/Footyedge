@@ -7,7 +7,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 type MatchRow = {
-  $id: string; providerId?: string; season?: string; competitionKey?: string;
+  $id: string; $updatedAt?: string; providerId?: string; season?: string; competitionKey?: string;
   homeTeamId?: string; awayTeamId?: string; homeScore?: number; awayScore?: number; status?: string;
 };
 type StatRow = { $id: string; $updatedAt?: string; season?: string; competitionKey?: string; matchId?: string; teamId?: string; period?: string; metrics?: string };
@@ -101,7 +101,14 @@ export async function GET(request: NextRequest) {
     const uniqueMatches = new Map<string, MatchRow>();
     for (const match of matchRows) {
       const key = match.providerId || match.$id;
-      if (!uniqueMatches.has(key)) uniqueMatches.set(key, match);
+      const previous = uniqueMatches.get(key);
+      const updatedAt = Date.parse(match.$updatedAt || "");
+      const previousUpdatedAt = Date.parse(previous?.$updatedAt || "");
+      if (!previous ||
+          (Number.isFinite(updatedAt) && (!Number.isFinite(previousUpdatedAt) || updatedAt > previousUpdatedAt)) ||
+          (updatedAt === previousUpdatedAt && match.$id.localeCompare(previous.$id) > 0)) {
+        uniqueMatches.set(key, match);
+      }
     }
     const completed = [...uniqueMatches.values()].filter(row => FINISHED.has(normalize(row.status)) &&
       Number.isInteger(row.homeScore) && Number.isInteger(row.awayScore) &&
