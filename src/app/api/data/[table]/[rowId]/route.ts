@@ -33,6 +33,10 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ ta
   try {
     const { tablesDB, databaseId } = getTablesDB();
     const row = await tablesDB.getRow({ databaseId, tableId: target.tableId, rowId: target.rowId });
+    const applicationFields = Object.fromEntries(
+      Object.entries(row).filter(([key]) => !key.startsWith("$"))
+    );
+    validateRecordScope(target.table, applicationFields);
     if (row.competitionKey === "super-lig" || row.competitionKey === "saudi-pro-league") {
       return jsonError("This competition is temporarily quarantined pending official 2026/27 fixture reconciliation.", 423);
     }
