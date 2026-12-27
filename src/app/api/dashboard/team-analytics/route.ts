@@ -121,16 +121,17 @@ export async function GET(request: NextRequest) {
       Number.isInteger(row.homeScore) && Number.isInteger(row.awayScore) &&
       (row.homeScore as number) >= 0 && (row.awayScore as number) >= 0 &&
       row.homeTeamId && row.awayTeamId && row.homeTeamId !== row.awayTeamId);
+    const leagueTotals = { completedMatches: 0, homeGoals: 0, awayGoals: 0, totalGoals: 0 };
     const byTeam = new Map<string, {
       teamId: string; teamName: string; played: number; homePlayed: number; awayPlayed: number;
-      goalsFor: number; goalsAgainst: number; homeGoalsFor: number; awayGoalsFor: number;
+      goalsFor: number; goalsAgainst: number; homeGoalsFor: number; awayGoalsFor: number; homeGoalsAgainst: number; awayGoalsAgainst: number;
       xgTotal: number; xgMatches: number; homeXg: number; awayXg: number; homeXgMatches: number; awayXgMatches: number;
     }>();
     const ensure = (id: string) => {
       let row = byTeam.get(id);
       if (!row) {
         row = { teamId: id, teamName: id, played: 0, homePlayed: 0, awayPlayed: 0, goalsFor: 0, goalsAgainst: 0,
-          homeGoalsFor: 0, awayGoalsFor: 0, xgTotal: 0, xgMatches: 0, homeXg: 0, awayXg: 0, homeXgMatches: 0, awayXgMatches: 0 };
+          homeGoalsFor: 0, awayGoalsFor: 0, homeGoalsAgainst: 0, awayGoalsAgainst: 0, xgTotal: 0, xgMatches: 0, homeXg: 0, awayXg: 0, homeXgMatches: 0, awayXgMatches: 0 };
         byTeam.set(id, row);
       }
       return row;
@@ -141,10 +142,15 @@ export async function GET(request: NextRequest) {
       const homeId = String(match.homeTeamId); const awayId = String(match.awayTeamId);
       if (matchId) matchTeams.set(matchId, { home: homeId, away: awayId });
       const home = ensure(homeId); const away = ensure(awayId);
+      leagueTotals.completedMatches++;
+      leagueTotals.homeGoals += match.homeScore as number;
+      leagueTotals.awayGoals += match.awayScore as number;
+      leagueTotals.totalGoals += (match.homeScore as number) + (match.awayScore as number);
       home.played++; home.homePlayed++; away.played++; away.awayPlayed++;
       home.goalsFor += match.homeScore as number; home.goalsAgainst += match.awayScore as number;
       away.goalsFor += match.awayScore as number; away.goalsAgainst += match.homeScore as number;
       home.homeGoalsFor += match.homeScore as number; away.awayGoalsFor += match.awayScore as number;
+      home.homeGoalsAgainst += match.awayScore as number; away.awayGoalsAgainst += match.homeScore as number;
     }
 
     // Imports can leave duplicate full-match rows; count one deterministic row per match/team.
@@ -186,11 +192,15 @@ export async function GET(request: NextRequest) {
       ...row,
       goalsForPerMatch: row.played ? Number((row.goalsFor / row.played).toFixed(2)) : 0,
       goalsAgainstPerMatch: row.played ? Number((row.goalsAgainst / row.played).toFixed(2)) : 0,
+      homeGoalsForPerMatch: row.homePlayed ? Number((row.homeGoalsFor / row.homePlayed).toFixed(2)) : 0,
+      awayGoalsForPerMatch: row.awayPlayed ? Number((row.awayGoalsFor / row.awayPlayed).toFixed(2)) : 0,
+      homeGoalsAgainstPerMatch: row.homePlayed ? Number((row.homeGoalsAgainst / row.homePlayed).toFixed(2)) : 0,
+      awayGoalsAgainstPerMatch: row.awayPlayed ? Number((row.awayGoalsAgainst / row.awayPlayed).toFixed(2)) : 0,
       xgPerMatch: row.xgMatches ? Number((row.xgTotal / row.xgMatches).toFixed(2)) : null,
       homeXgPerMatch: row.homeXgMatches ? Number((row.homeXg / row.homeXgMatches).toFixed(2)) : null,
       awayXgPerMatch: row.awayXgMatches ? Number((row.awayXg / row.awayXgMatches).toFixed(2)) : null
     })).sort((a,b) => b.goalsFor - a.goalsFor || b.played - a.played || a.teamName.localeCompare(b.teamName));
-    return NextResponse.json({ ok: true, season: ACTIVE_SEASON, competitionKey: requested || "all", completedMatches: completed.length, xgCoverageTeams: teams.filter(team => team.xgMatches > 0).length, teams }, { headers: { "Cache-Control": "private, no-store" } });
+    return NextResponse.json({ ok: true, season: ACTIVE_SEASON, competitionKey: requested || "all", completedMatches: completed.length, leagueTotals: { ...leagueTotals, averageHomeGoals: leagueTotals.completedMatches ? Number((leagueTotals.homeGoals / leagueTotals.completedMatches).toFixed(2)) : 0, averageAwayGoals: leagueTotals.completedMatches ? Number((leagueTotals.awayGoals / leagueTotals.completedMatches).toFixed(2)) : 0 }, xgCoverageTeams: teams.filter(team => team.xgMatches > 0).length, teams }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     console.error("Team analytics request failed.", error);
     return jsonError("Unable to calculate team analytics. Please try again.", 500);
