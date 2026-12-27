@@ -98,8 +98,15 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    const completed = matchRows.filter(row => FINISHED.has(normalize(row.status)) &&
-      Number.isInteger(row.homeScore) && Number.isInteger(row.awayScore) && row.homeTeamId && row.awayTeamId);
+    const uniqueMatches = new Map<string, MatchRow>();
+    for (const match of matchRows) {
+      const key = match.providerId || match.$id;
+      if (!uniqueMatches.has(key)) uniqueMatches.set(key, match);
+    }
+    const completed = [...uniqueMatches.values()].filter(row => FINISHED.has(normalize(row.status)) &&
+      Number.isInteger(row.homeScore) && Number.isInteger(row.awayScore) &&
+      (row.homeScore as number) >= 0 && (row.awayScore as number) >= 0 &&
+      row.homeTeamId && row.awayTeamId && row.homeTeamId !== row.awayTeamId);
     const byTeam = new Map<string, {
       teamId: string; teamName: string; played: number; homePlayed: number; awayPlayed: number;
       goalsFor: number; goalsAgainst: number; homeGoalsFor: number; awayGoalsFor: number;
