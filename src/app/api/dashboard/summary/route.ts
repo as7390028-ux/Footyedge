@@ -35,7 +35,6 @@ export async function GET() {
   try {
     const { tablesDB, databaseId } = getTablesDB();
     const teamIds = new Set<string>();
-    const matchIds = new Set<string>();
     const uniqueMatches = new Map<string, MatchRow>();
     const summary = {
       season: ACTIVE_SEASON,
@@ -80,7 +79,6 @@ export async function GET() {
 
     for (const row of uniqueMatches.values()) {
       summary.matches += 1;
-      if (row.providerId) matchIds.add(row.providerId);
       const status = normalizeStatus(row.status);
       if (LIVE_STATUSES.has(status)) summary.liveMatches += 1;
       if (UPCOMING_STATUSES.has(status) && row.kickoffAt && Date.parse(row.kickoffAt) > Date.now()) summary.upcomingFixtures += 1;
