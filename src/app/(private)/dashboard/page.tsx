@@ -73,7 +73,10 @@ interface PredictionView {
   kickoffAt: string | null;
   homeTeamName: string;
   awayTeamName: string;
-  probabilities: { homeWin?: number; draw?: number; awayWin?: number } | null;
+  probabilities: {
+    homeWin?: number; draw?: number; awayWin?: number;
+    bothTeamsToScore?: number; over15Goals?: number; over25Goals?: number; over35Goals?: number;
+  } | null;
   expectedGoals: { home?: number; away?: number; mostLikelyScore?: { homeGoals: number; awayGoals: number }; scorelines?: { homeGoals: number; awayGoals: number; probability: number }[] } | null;
   featureSnapshot?: { method?: string; metricSource?: string; xgTrainingMatches?: number; goalsFallbackMatches?: number } | null;
 }
@@ -359,6 +362,7 @@ export default function DashboardPage() {
                 <div className="forecast-heading"><span>{row.competitionKey.replace(/-/g, " ").toUpperCase()}</span><span>{row.kickoffAt ? new Date(row.kickoffAt).toLocaleString() : "Kickoff unavailable"}</span></div>
                 <div className="forecast-teams"><strong>{row.homeTeamName}</strong><span>{row.expectedGoals && Number.isFinite(row.expectedGoals.home) ? row.expectedGoals.home?.toFixed(2) : "—"} : {row.expectedGoals && Number.isFinite(row.expectedGoals.away) ? row.expectedGoals.away?.toFixed(2) : "—"}</span><strong>{row.awayTeamName}</strong></div>
                 <div className="forecast-probabilities"><span>Home {row.probabilities?.homeWin !== undefined ? (row.probabilities.homeWin * 100).toFixed(1) + "%" : "—"}</span><span>Draw {row.probabilities?.draw !== undefined ? (row.probabilities.draw * 100).toFixed(1) + "%" : "—"}</span><span>Away {row.probabilities?.awayWin !== undefined ? (row.probabilities.awayWin * 100).toFixed(1) + "%" : "—"}</span></div>
+                <div className="forecast-probabilities"><span>BTTS {row.probabilities?.bothTeamsToScore !== undefined ? (row.probabilities.bothTeamsToScore * 100).toFixed(1) + "%" : "—"}</span><span>Over 1.5 {row.probabilities?.over15Goals !== undefined ? (row.probabilities.over15Goals * 100).toFixed(1) + "%" : "—"}</span><span>Over 2.5 {row.probabilities?.over25Goals !== undefined ? (row.probabilities.over25Goals * 100).toFixed(1) + "%" : "—"}</span><span>Over 3.5 {row.probabilities?.over35Goals !== undefined ? (row.probabilities.over35Goals * 100).toFixed(1) + "%" : "—"}</span></div>
                 <div className="forecast-probabilities"><span>Model {row.modelVersion}</span><span>Most likely {row.expectedGoals?.mostLikelyScore ? row.expectedGoals.mostLikelyScore.homeGoals + "–" + row.expectedGoals.mostLikelyScore.awayGoals : "—"}</span><span>Top scores {row.expectedGoals?.scorelines?.slice(0,3).map(score => score.homeGoals + "–" + score.awayGoals + " (" + (score.probability * 100).toFixed(1) + "%)").join(" · ") || "—"}</span></div>
                 <p className="prediction-note">Training xG matches: {row.featureSnapshot?.xgTrainingMatches ?? "—"} · Goals fallback: {row.featureSnapshot?.goalsFallbackMatches ?? "—"}</p>
               </article>)}</div>}
