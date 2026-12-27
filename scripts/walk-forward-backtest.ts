@@ -28,7 +28,7 @@ if (!databaseId || !apiKey) throw new Error("Missing APPWRITE_DATABASE_ID or APP
 
 const db = new TablesDB(new Client().setEndpoint(endpoint).setProject(projectId).setKey(apiKey));
 const finishedStatuses = new Set(["finished", "match finished", "played", "ft", "full time", "after extra time", "after penalties", "complete", "completed", "aet", "pen", "penalties"]);
-const normalize = (value: string) => value.trim().toLowerCase().replace(/[\\s_-]+/g, " ");
+const normalize = (value: string) => value.trim().toLowerCase().replace(/[\s_-]+/g, " ");
 
 async function listRows<T>(tableId: string, competitionKey: string): Promise<T[]> {
   const rows: T[] = [];
