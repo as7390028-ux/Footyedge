@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 const MODEL_NAME = "footyedge-xg-poisson";
 const MODEL_VERSION = "0.2.0";
 const PAGE_SIZE = 100;
-const UPCOMING_STATUSES = new Set(["scheduled", "upcoming", "not_started", "ns", "fixture", "timed", "tbd", "pending"]);
+const UPCOMING_STATUSES = new Set(["scheduled", "upcoming", "notstarted", "ns", "fixture", "timed", "tbd", "pending"]);
 
 type MatchRow = {
   $id: string;
