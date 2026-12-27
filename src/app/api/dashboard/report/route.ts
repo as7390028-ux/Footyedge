@@ -72,7 +72,14 @@ export async function GET(request: NextRequest) {
     for (const match of matches) {
       if (match.season !== ACTIVE_SEASON || !match.competitionKey || (match.providerId && isQuarantinedMatchId(match.providerId))) continue;
       const key = match.providerId || match.$id;
-      if (!uniqueMatches.has(key)) uniqueMatches.set(key, match);
+      const previous = uniqueMatches.get(key);
+      const updatedAt = Date.parse(String(match.$updatedAt || ""));
+      const previousUpdatedAt = Date.parse(String(previous?.$updatedAt || ""));
+      if (!previous ||
+          (Number.isFinite(updatedAt) && (!Number.isFinite(previousUpdatedAt) || updatedAt > previousUpdatedAt)) ||
+          (updatedAt === previousUpdatedAt && match.$id.localeCompare(previous.$id) > 0)) {
+        uniqueMatches.set(key, match);
+      }
     }
     const validMatches = [...uniqueMatches.values()];
     const matchIds = new Set(validMatches.map(row => row.providerId).filter((id): id is string => typeof id === "string"));
