@@ -112,7 +112,10 @@ export async function GET(request: NextRequest) {
       unavailable
     }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Match details could not be loaded.";
-    return NextResponse.json({ ok: false, error: message }, { status: 500 });
+    console.error("Match centre request failed.", error);
+    return NextResponse.json(
+      { ok: false, error: "Match details could not be loaded. Please try again." },
+      { status: 500, headers: { "Cache-Control": "private, no-store" } }
+    );
   }
 }
