@@ -48,12 +48,24 @@ export async function GET() {
 
   try {
     const { tablesDB, databaseId } = getTablesDB();
-    const page = await tablesDB.listRows({
-      databaseId,
-      tableId: predictionsTableId,
-      queries: [Query.orderDesc("generatedAt"), Query.limit(100)]
-    });
-    const orderedRows = (page.rows || []) as unknown as PredictionRow[];
+    const orderedRows: PredictionRow[] = [];
+    let predictionCursor: string | undefined;
+    while (orderedRows.length < 10000) {
+      const page = await tablesDB.listRows({
+        databaseId,
+        tableId: predictionsTableId,
+        queries: [
+          Query.orderDesc("generatedAt"),
+          Query.limit(100),
+          ...(predictionCursor ? [Query.cursorAfter(predictionCursor)] : [])
+        ]
+      });
+      const pageRows = (page.rows || []) as unknown as PredictionRow[];
+      orderedRows.push(...pageRows);
+      if (pageRows.length < 100) break;
+      predictionCursor = pageRows[pageRows.length - 1]?.$id;
+      if (!predictionCursor) throw new Error("Prediction pagination stopped because the last row had no ID.");
+    }
     const latestByMatch = new Map<string, PredictionRow>();
     for (const row of orderedRows) {
       if (row.matchId && !latestByMatch.has(row.matchId)) latestByMatch.set(row.matchId, row);
@@ -113,7 +125,7 @@ export async function GET() {
       };
     }).filter(row => row.competitionKey);
 
-    return NextResponse.json({ ok: true, season: ACTIVE_SEASON, total: predictions.length, predictions });
+    return NextResponse.json({ ok: true, season: ACTIVE_SEASON, total: predictions.length, scannedPredictionRows: orderedRows.length, predictions });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unable to load stored predictions.";
     return NextResponse.json({ ok: false, error: message }, { status: 500 });
