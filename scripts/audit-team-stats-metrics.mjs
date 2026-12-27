@@ -1,9 +1,12 @@
 import { Client, Query, TablesDB } from "node-appwrite";
 
-const endpoint = process.env.APPWRITE_ENDPOINT || "https://sgp.cloud.appwrite.io/v1";
-const projectId = process.env.APPWRITE_PROJECT_ID || "6b24fef5000f5d237cd9";
-const databaseId = process.env.APPWRITE_DATABASE_ID;
-const apiKey = process.env.APPWRITE_API_KEY;
+function cleanEnv(name, fallback = "") {
+  return String(process.env[name] ?? fallback).trim().replace(/^\\+/, "").replace(/^["']|["']$/g, "");
+}
+const endpoint = cleanEnv("APPWRITE_ENDPOINT", "https://sgp.cloud.appwrite.io/v1");
+const projectId = cleanEnv("APPWRITE_PROJECT_ID", "6b24fef5000f5d237cd9");
+const databaseId = cleanEnv("APPWRITE_DATABASE_ID");
+const apiKey = cleanEnv("APPWRITE_API_KEY");
 const season = "2026/27";
 const pageSize = 100;
 const finishedStatuses = new Set(["finished", "match finished", "played", "ft", "full time", "after extra time", "after penalties"]);
