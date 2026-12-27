@@ -13,14 +13,14 @@ if(!databaseId||!apiKey) throw new Error("Missing APPWRITE_DATABASE_ID or APPWRI
 const client=new Client().setEndpoint(endpoint).setProject(projectId).setKey(apiKey);
 const db=new TablesDB(client);
 const finished=new Set(["finished","complete","completed","ft","aet","after extra time","pen","penalties","after penalties"]);
-function parse(value?:string):Record<string,any>|null { if(!value)return null; try { const v=JSON.parse(value); return v&&typeof v==="object"?v:null; } catch{return null;} }
-function clamp(p:number){return Math.min(1-1e-12,Math.max(1e-12,p));}
-function mean(values:number[]){return values.length?values.reduce((a,b)=>a+b,0)/values.length:null;}
-async function allRows(tableId:string):Promise<any[]>{
- const rows:any[]=[]; let cursor:string|undefined;
+function parse(value) { if(!value)return null; try { const v=JSON.parse(value); return v&&typeof v==="object"?v:null; } catch{return null;} }
+function clamp(p){return Math.min(1-1e-12,Math.max(1e-12,p));}
+function mean(values){return values.length?values.reduce((a,b)=>a+b,0)/values.length:null;}
+async function allRows(tableId){
+ const rows=[]; let cursor;
  while(true){
   const page=await db.listRows({databaseId,tableId,queries:[Query.limit(PAGE_SIZE),...(cursor?[Query.cursorAfter(cursor)]:[])]});
-  const batch=(page.rows||[]) as any[]; rows.push(...batch);
+  const batch=page.rows||[]; rows.push(...batch);
   if(batch.length<PAGE_SIZE)break;
   cursor=batch[batch.length-1]?.$id;
   if(!cursor)throw new Error("Pagination cursor missing.");
@@ -37,7 +37,7 @@ async function main(){
   const match=matchMap.get(row.matchId);
   if(!match||!finished.has((match.status||"").trim().toLowerCase())||
     !Number.isInteger(match.homeScore)||!Number.isInteger(match.awayScore)||
-    (match.homeScore as number)<0||(match.awayScore as number)<0){skipped++;continue;}
+    match.homeScore<0||match.awayScore<0){skipped++;continue;}
   const p=parse(row.probabilities); const score=parse(row.expectedGoals);
   if(!p||![p.homeWin,p.draw,p.awayWin].every(v=>typeof v==="number"&&Number.isFinite(v))){skipped++;continue;}
   const sum=p.homeWin+p.draw+p.awayWin;
@@ -68,7 +68,7 @@ async function main(){
   multiclassBrierScore:mean(evaluated.map(x=>x.brier)),
   outcomeLogLoss:mean(evaluated.map(x=>x.logLoss)),
   bttsBrierScore:mean(evaluated.map(x=>x.bttsBrier).filter(x=>x!==null)),
-  over25BrierScore:mean(evaluated.map(x=>x.over25Brier).filter((x):x is number=>x!==null)),
+  over25BrierScore:mean(evaluated.map(x=>x.over25Brier).filter(x=>x!==null)),
   exactScoreAccuracy:mean(evaluated.map(x=>x.exactScoreCorrect?1:0))
  },confidenceBins:bins};
  console.log("FOOTYEDGE_BACKTEST_REPORT",JSON.stringify(report,null,2));
