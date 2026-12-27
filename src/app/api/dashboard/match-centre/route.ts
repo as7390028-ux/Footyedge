@@ -8,6 +8,13 @@ export const dynamic = "force-dynamic";
 
 type MatchDataRow = Record<string, unknown> & { $id: string; matchId?: string; providerId?: string; season?: string; competitionKey?: string };
 
+function jsonError(message: string, status: number) {
+  return NextResponse.json(
+    { ok: false, error: message },
+    { status, headers: { "Cache-Control": "private, no-store" } }
+  );
+}
+
 const DETAIL_TABLES = [
   ["match_events", "events"],
   ["match_lineups", "lineups"],
@@ -17,22 +24,22 @@ const DETAIL_TABLES = [
 
 export async function GET(request: NextRequest) {
   const member = await getAuthenticatedMember();
-  if (!member) return NextResponse.json({ ok: false, error: "Authentication and approved membership are required." }, { status: 401 });
+  if (!member) return jsonError("Authentication and approved membership are required.", 401);
 
   const matchId = request.nextUrl.searchParams.get("matchId")?.trim();
   const competitionKey = request.nextUrl.searchParams.get("competitionKey")?.trim();
   if (!matchId || matchId.length > 128 || !competitionKey || !ALLOWED_COMPETITIONS.some(item => item.key === competitionKey)) {
-    return NextResponse.json({ ok: false, error: "A valid matchId and approved competitionKey are required." }, { status: 400 });
+    return jsonError("A valid matchId and approved competitionKey are required.", 400);
   }
   if (isQuarantinedMatchId(matchId)) {
-    return NextResponse.json({ ok: false, error: "This match is excluded from production analytics." }, { status: 400 });
+    return jsonError("This match is excluded from production analytics.", 400);
   }
 
   try {
     const { tablesDB, databaseId } = getTablesDB();
     const matchesTableId = resolveTableId("matches");
     if (!matchesTableId) {
-      return NextResponse.json({ ok: false, error: "Matches table is not configured." }, { status: 500 });
+      return jsonError("Matches table is not configured.", 500);
     }
     const matchPage = await tablesDB.listRows({
       databaseId,
@@ -50,7 +57,7 @@ export async function GET(request: NextRequest) {
       row.providerId === matchId
     );
     if (!verifiedMatch) {
-      return NextResponse.json({ ok: false, error: "Match was not found in the approved 2026/27 competition scope." }, { status: 404 });
+      return jsonError("Match was not found in the approved 2026/27 competition scope.", 404);
     }
 
     const detail: Record<string, MatchDataRow[]> = {};
@@ -113,9 +120,6 @@ export async function GET(request: NextRequest) {
     }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     console.error("Match centre request failed.", error);
-    return NextResponse.json(
-      { ok: false, error: "Match details could not be loaded. Please try again." },
-      { status: 500, headers: { "Cache-Control": "private, no-store" } }
-    );
+    return jsonError("Match details could not be loaded. Please try again.", 500);
   }
 }
