@@ -225,7 +225,8 @@ export default function DashboardPage() {
       }
     };
     void loadDetails();
-    return () => { mounted = false; };
+    const refreshInterval = setInterval(() => { void loadDetails(); }, 10 * 60 * 1000);
+    return () => { mounted = false; clearInterval(refreshInterval); };
   }, [active, selectedMatchId, selectedMatch?.competitionKey]);
 
   useEffect(() => {
