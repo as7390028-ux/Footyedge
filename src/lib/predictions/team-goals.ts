@@ -9,12 +9,14 @@ export type CompletedMatch = {
   awayTeamId: string;
   homeScore: number | null;
   awayScore: number | null;
+  homeXg?: number | null;
+  awayXg?: number | null;
 };
 
 type TeamSplit = {
   played: number;
-  goalsFor: number;
-  goalsAgainst: number;
+  valueFor: number;
+  valueAgainst: number;
 };
 
 type TeamRecord = {
@@ -41,8 +43,11 @@ export type MatchPrediction = {
   expectedAwayGoals: number;
   forecast: PoissonForecast;
   featureSnapshot: {
-    method: "venue-split-goals-v1";
+    method: "venue-split-xg-v2";
+    metricSource: "xg_with_goals_fallback";
     trainingMatches: number;
+    xgTrainingMatches: number;
+    goalsFallbackMatches: number;
     leagueHomeGoalsPerMatch: number;
     leagueAwayGoalsPerMatch: number;
     minimumVenueMatches: number;
@@ -92,9 +97,9 @@ function teamSnapshot(
 }
 
 /**
- * Builds a transparent venue-split Poisson baseline from completed matches
- * in one competition and the active production season. It never treats
- * missing scores as zero and refuses to forecast with sparse venue samples.
+ * Builds a venue-split Poisson forecast from prior completed results and,
+ * where available, both teams' full-match xG. Goals are a fallback only.
+ * Callers must pass history strictly earlier than the target kickoff.
  */
 export function predictMatchFromResults(
   matches: CompletedMatch[],
@@ -122,25 +127,37 @@ export function predictMatchFromResults(
     return value;
   };
 
-  let leagueHomeGoals = 0;
-  let leagueAwayGoals = 0;
+  let leagueHomeValue = 0;
+  let leagueAwayValue = 0;
+  let xgTrainingMatches = 0;
+  let goalsFallbackMatches = 0;
+
   for (const match of training) {
+    const hasXg = Number.isFinite(match.homeXg) && Number.isFinite(match.awayXg) &&
+      match.homeXg !== null && match.homeXg !== undefined &&
+      match.awayXg !== null && match.awayXg !== undefined &&
+      match.homeXg >= 0 && match.awayXg >= 0;
+    const homeValue = hasXg ? match.homeXg as number : match.homeScore as number;
+    const awayValue = hasXg ? match.awayXg as number : match.awayScore as number;
+    if (hasXg) xgTrainingMatches += 1;
+    else goalsFallbackMatches += 1;
+
     const home = getTeam(match.homeTeamId).home;
     home.played += 1;
-    home.goalsFor += match.homeScore as number;
-    home.goalsAgainst += match.awayScore as number;
+    home.valueFor += homeValue;
+    home.valueAgainst += awayValue;
 
     const away = getTeam(match.awayTeamId).away;
     away.played += 1;
-    away.goalsFor += match.awayScore as number;
-    away.goalsAgainst += match.homeScore as number;
+    away.valueFor += awayValue;
+    away.valueAgainst += homeValue;
 
-    leagueHomeGoals += match.homeScore as number;
-    leagueAwayGoals += match.awayScore as number;
+    leagueHomeValue += homeValue;
+    leagueAwayValue += awayValue;
   }
 
-  const leagueHomeRate = leagueHomeGoals / training.length;
-  const leagueAwayRate = leagueAwayGoals / training.length;
+  const leagueHomeRate = leagueHomeValue / training.length;
+  const leagueAwayRate = leagueAwayValue / training.length;
   if (leagueHomeRate <= 0 || leagueAwayRate <= 0) return null;
 
   const homeRecord = teams.get(fixture.homeTeamId);
@@ -153,7 +170,6 @@ export function predictMatchFromResults(
 
   const home = teamSnapshot(fixture.homeTeamId, homeRecord, leagueHomeRate, leagueAwayRate);
   const away = teamSnapshot(fixture.awayTeamId, awayRecord, leagueHomeRate, leagueAwayRate);
-
   const expectedHomeGoals = Math.min(8, Math.max(0.05, leagueHomeRate * home.homeAttack * away.awayDefence));
   const expectedAwayGoals = Math.min(8, Math.max(0.05, leagueAwayRate * away.awayAttack * home.homeDefence));
   const forecast = calculatePoissonForecast(expectedHomeGoals, expectedAwayGoals);
@@ -167,8 +183,11 @@ export function predictMatchFromResults(
     expectedAwayGoals: Number(expectedAwayGoals.toFixed(4)),
     forecast,
     featureSnapshot: {
-      method: "venue-split-goals-v1",
+      method: "venue-split-xg-v2",
+      metricSource: "xg_with_goals_fallback",
       trainingMatches: training.length,
+      xgTrainingMatches,
+      goalsFallbackMatches,
       leagueHomeGoalsPerMatch: Number(leagueHomeRate.toFixed(4)),
       leagueAwayGoalsPerMatch: Number(leagueAwayRate.toFixed(4)),
       minimumVenueMatches: MINIMUM_VENUE_MATCHES,
