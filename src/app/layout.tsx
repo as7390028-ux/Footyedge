@@ -22,8 +22,13 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   const projectId = process.env.NEXT_PUBLIC_APPWRITE_PROJECT_ID;
 
   if (endpoint && projectId) {
-    const helpers = createNextServerHelpers({ endpoint, projectId });
-    session = (await helpers.readSessionCookie()) ?? null;
+    try {
+      const helpers = createNextServerHelpers({ endpoint, projectId });
+      session = (await helpers.readSessionCookie()) ?? null;
+    } catch {
+      // Treat an unavailable or invalid session cookie as signed out.
+      session = null;
+    }
   }
 
   return <html lang="en"><body><Providers session={session}>{children}</Providers></body></html>;
