@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import {
   Activity, ArrowUpRight, BarChart3, Bell, CalendarDays,
-  ChevronDown, CircleHelp, Command, Download, Filter, Flag, Gauge,
+  ChevronDown, CircleHelp, Download, Filter, Flag, Gauge,
   LayoutDashboard, LockKeyhole, Menu, Settings2, ShieldCheck,
   SlidersHorizontal, Sparkles, Target, X, RefreshCw
 } from "lucide-react";
