@@ -1,6 +1,13 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { createNextServerHelpers } from "@appwrite.io/react/server/next";
 import { ROLE_LABELS } from "@/lib/appwrite/tablesdb";
+
+export const metadata: Metadata = {
+  title: "Football statistics workspace",
+  description: "Private 2026/27 football scores, fixtures, results and team analytics.",
+  robots: { index: false, follow: false, noarchive: true }
+};
 
 export default async function PrivateLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const endpoint = process.env.NEXT_PUBLIC_APPWRITE_ENDPOINT;
