@@ -20,9 +20,7 @@ const navGroups = [
     { name: "Match centre", icon: Target },
     { name: "Team analytics", icon: BarChart3 }
   ]},
-  { label: "INTELLIGENCE", items: [
-    { name: "Predictions", icon: Gauge },
-    { name: "Prediction performance", icon: Activity },
+  { label: "OPERATIONS", items: [
     { name: "Data quality", icon: LockKeyhole }
   ]}
 ];
@@ -37,7 +35,7 @@ const descriptions: Record<string, string> = {
   "Live centre": "Live scores and match status.",
   "Fixtures & results": "Scheduled and completed 2026/27 fixtures.",
   "Competitions": "Standings and competition-level performance.",
-  "Teams": "Team form and season statistics used by match forecasts.",
+  "Teams": "Club directory and 2026/27 season statistics.",
   "Match centre": "Match events, starting lineups, substitutes, formations, shots and team statistics.",
   "Team analytics": "Team form, scoring, xG, chance creation and defensive metrics.",
   "Predictions": "Statistical match outcome probabilities, expected goals and predicted scores.",
@@ -367,7 +365,7 @@ export default function DashboardPage() {
       <aside className={`sidebar ${mobileOpen ? "sidebar-open" : ""}`}>
         <div className="brand-row">
           <div className="brand-mark">F<span>.</span></div>
-          <div><div className="brand-name">FOOTYEDGE</div><div className="brand-sub">MATCH PREDICTIONS & RESULTS</div></div>
+          <div><div className="brand-name">FOOTYEDGE</div><div className="brand-sub">FOOTBALL STATISTICS</div></div>
           <button className="icon-button mobile-close" onClick={() => setMobileOpen(false)} aria-label="Close menu"><X size={17}/></button>
         </div>
         <div className="workspace-switch"><div className="workspace-avatar">FE</div><div className="workspace-meta"><strong>Private workspace</strong><span>2026/27 season</span></div><ChevronDown size={14}/></div>
@@ -397,7 +395,7 @@ export default function DashboardPage() {
 
         <div className="content-wrap">
           <div className="page-heading">
-            <div><div className="eyebrow">MATCH PREDICTION PLATFORM <span>•</span> 2026/27</div><h1>{active === "Overview" ? "Command centre" : active}</h1><p>{active === "Overview" ? "Upcoming fixtures, statistical match predictions and verified results." : descriptions[active] || "Manage your private Footyedge workspace."}</p></div>
+            <div><div className="eyebrow">FOOTBALL STATISTICS PLATFORM <span>•</span> 2026/27</div><h1>{active === "Overview" ? "Command centre" : active}</h1><p>{active === "Overview" ? "Live scores, upcoming fixtures, team statistics and verified results." : descriptions[active] || "Manage your private Footyedge workspace."}</p></div>
             <div className="heading-actions"><button className="secondary-button" onClick={() => { setSummaryLoading(true); setMatchPage(0); setRefreshVersion(version => version + 1); }}><RefreshCw size={15}/> Refresh data</button><button className="secondary-button" onClick={() => setShowFilters(!showFilters)}><Filter size={15}/> Filters</button><button className="primary-button" onClick={() => setActive("Predictions")}><Command size={15}/> View predictions</button></div>
           </div>
 
@@ -460,7 +458,7 @@ export default function DashboardPage() {
               <article className="stat-card"><div className="stat-top"><span>UPCOMING FIXTURES</span><CalendarDays size={16}/></div><div className="stat-value">{summaryLoading ? "…" : summary ? summary.upcomingFixtures.toLocaleString() : "—"}</div><div className="stat-foot"><span className="muted-status">Scheduled in 2026/27</span></div></article>
               <article className="stat-card"><div className="stat-top"><span>TEAMS COVERED</span><ShieldCheck size={16}/></div><div className="stat-value">{summaryLoading ? "…" : summary ? summary.teams.toLocaleString() : "—"}</div><div className="stat-foot"><span className="muted-status">Distinct teams in match records</span></div></article>
               <article className="stat-card"><div className="stat-top"><span>MATCH RECORDS</span><Flag size={16}/></div><div className="stat-value">{summaryLoading ? "…" : summary ? summary.matches.toLocaleString() : "—"}</div><div className="stat-foot"><span className="muted-status">{summary?.completedMatches.toLocaleString() ?? "—"} completed</span></div></article>
-              <article className="stat-card"><div className="stat-top"><span>PREDICTIONS</span><Gauge size={16}/></div><div className="stat-value">{summaryLoading ? "…" : summary ? summary.predictions.toLocaleString() : "—"}</div><div className="stat-foot"><span className="muted-status">Stored prediction records</span></div></article>
+              
             </section>
             {summaryError && <div className="prediction-alert prediction-alert-error">Dashboard data unavailable: {summaryError}</div>}
             {summary && <div className="data-refresh-note"><span className="connection-dot"/> Appwrite connected · {summary.competitions} approved competitions · refreshed every 10 minutes{summary.lastUpdatedAt ? " · latest match update " + new Date(summary.lastUpdatedAt).toLocaleString() : ""}</div>}
@@ -472,7 +470,7 @@ export default function DashboardPage() {
 
             <section className="lower-grid">
               <article className="panel"><div className="panel-header"><div><div className="panel-kicker">DATA OPERATIONS</div><h2>Ingestion health</h2><p>Provider requests, processing and data quality.</p></div><BarChart3 size={17}/></div><div className="health-row"><div><span className="health-label">PitchAPI provider status</span><strong>Not checked by dashboard</strong></div><span className="health-badge">UNKNOWN</span></div><div className="health-row"><div><span className="health-label">Appwrite TablesDB</span><strong>{summary ? "Connected · summary loaded" : "Connection not confirmed"}</strong></div><span className="health-badge">{summary ? "CONNECTED" : "UNKNOWN"}</span></div><div className="health-row"><div><span className="health-label">Latest match update</span><strong>{summary?.lastUpdatedAt ? new Date(summary.lastUpdatedAt).toLocaleString() : "Not available"}</strong></div><span className="health-badge">{summary?.lastUpdatedAt ? "AVAILABLE" : "UNKNOWN"}</span></div></article>
-              <article className="panel"><div className="panel-header"><div><div className="panel-kicker">PREDICTION ENGINE</div><h2>Prediction monitoring</h2><p>Transparent, non-wagering statistical forecasts.</p></div><Sparkles size={17}/></div><EmptyPanel title="Forecast records available" detail={`${summary?.predictions.toLocaleString() ?? "—"} prediction records are stored for the active season. Model calibration and accuracy reporting are the next validation step.`}/></article>
+              <article className="panel"><div className="panel-header"><div><div className="panel-kicker">COMPETITION COVERAGE</div><h2>Season scope</h2><p>Approved competitions and verified club coverage.</p></div><Flag size={17}/></div><div className="activity-summary"><div><strong>{summary?.competitions ?? "—"}</strong><span>Approved competitions</span></div><div><strong>{summary?.teams ?? "—"}</strong><span>Teams in match records</span></div><div><strong>{summary?.matches ?? "—"}</strong><span>Season matches</span></div></div></article>
             </section>
           </> : active === "Predictions" ? <><section className="panel full-panel">
             <div className="panel-header"><div><div className="panel-kicker">MODEL: xG-AWARE POISSON · VERSION 0.3.0</div><h2>Generate match forecasts</h2><p>Forecasts upcoming 2026/27 fixtures using completed results before each fixture kickoff.</p></div><Gauge size={17}/></div>
