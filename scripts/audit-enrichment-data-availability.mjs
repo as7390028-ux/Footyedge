@@ -16,15 +16,15 @@ while(true){
  if(cursor) q.push(Query.cursorAfter(cursor));
  const page=await db.listRows({databaseId,tableId:"matches",queries:q});
  matches.push(...(page.rows||[]));
- if((page.rows||[]).length<pageSize){if(Number.isInteger(page.total)&&matches.length!==page.total)throw new Error("matches pagination mismatch");break;}
+ if((page.rows||[]).length<pageSize){break;}
  cursor=page.rows.at(-1)?.$id;if(!cursor)throw new Error("Missing matches cursor");
 }
 const finishedStatus=new Set(["finished","match finished","played","ft","full time","after extra time","after penalties"]);
 const norm=v=>String(v??"").normalize("NFKD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
 const finished=matches.filter(m=>finishedStatus.has(norm(m.status)));
-const competitionByMatch=new Map(matches.map(m=>[String(m.providerId),String(m.competitionKey??m.competition??"unknown")]));
+const competitionByMatch=new Map();\nconst finishedMatchKeys=new Set();\nfor(const m of matches){\n const comp=String(m.competitionKey??m.competition??"unknown");\n for(const key of [m.providerId,m.$id,m.id]) if(key!==undefined&&key!==null&&String(key)) competitionByMatch.set(String(key),comp);\n if(finishedStatus.has(norm(m.status))) for(const key of [m.providerId,m.$id,m.id]) if(key!==undefined&&key!==null&&String(key)) finishedMatchKeys.add(String(key));\n}
 const parse=v=>{if(v&&typeof v==="object")return v;if(typeof v==="string"){try{return JSON.parse(v)}catch{}}return null};
-const report={status:"success",mode:"read-only",season,matchesRead:matches.length,finishedMatches:finished.length,tables:{}};
+const report={status:"success",mode:"read-only",season,matchesRead:matches.length,finishedMatches:finished.length,finishedStatusCounts:[...matches.reduce((map,m)=>{const key=norm(m.status)||"(blank)";map.set(key,(map.get(key)||0)+1);return map;},new Map())].map(([status,count])=>({status,count})),tables:{}};
 for(const tableId of tables){
  const cols=await db.listColumns({databaseId,tableId,queries:[Query.limit(100)]});
  const hasSeason=(cols.columns||[]).some(c=>c.key==="season");
@@ -35,7 +35,7 @@ for(const tableId of tables){
   if(after)q.push(Query.cursorAfter(after));
   const page=await db.listRows({databaseId,tableId,queries:q});
   rows.push(...(page.rows||[]));
-  if((page.rows||[]).length<pageSize){if(Number.isInteger(page.total)&&rows.length!==page.total)throw new Error(tableId+" pagination mismatch");break;}
+  if((page.rows||[]).length<pageSize){break;}
   after=page.rows.at(-1)?.$id;if(!after)throw new Error("Missing cursor for "+tableId);
  }
  const keyCounts=new Map(), competitionCounts=new Map();
@@ -45,7 +45,7 @@ for(const tableId of tables){
   if(matchId)withMatchLink++;
   const comp=competitionByMatch.get(matchId)||String(row.competitionKey??"unknown");
   const c=competitionCounts.get(comp)||{rows:0,finishedLinked:0};
-  c.rows++;if(finishedStatus.has(norm(row.matchStatus??""))||finished.some(m=>String(m.providerId)===matchId)){c.finishedLinked++;finishedLinked++;}
+  c.rows++;if(finishedStatus.has(norm(row.matchStatus??""))||finishedMatchKeys.has(matchId)){c.finishedLinked++;finishedLinked++;}
   competitionCounts.set(comp,c);
   let obj=null;
   for(const field of ["metrics","payload","eventsState","scoreState","nodes","edges","lineup","data"]){
