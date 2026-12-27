@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { Query } from "node-appwrite";
-import { ACTIVE_SEASON } from "@/lib/competitions";
+import { ALLOWED_COMPETITIONS, ACTIVE_SEASON, isQuarantinedMatchId } from "@/lib/competitions";
 import { getAuthenticatedMember, getTablesDB, resolveTableId } from "@/lib/appwrite/tablesdb";
 
 export const runtime = "nodejs";
@@ -62,7 +62,7 @@ export async function GET() {
       });
       const pageMatches = (matchPage.rows || []) as unknown as (MatchRow & { $id?: string })[];
       for (const match of pageMatches) {
-        if (match.providerId && match.competitionKey) matchMap.set(match.providerId, match);
+        if (match.providerId && match.competitionKey && ALLOWED_COMPETITIONS.some(item => item.key === match.competitionKey) && !isQuarantinedMatchId(match.providerId)) matchMap.set(match.providerId, match);
       }
       if (pageMatches.length < 100) break;
       matchCursor = pageMatches[pageMatches.length - 1]?.$id;
