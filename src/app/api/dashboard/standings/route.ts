@@ -87,7 +87,7 @@ export async function GET(request: NextRequest) {
       }
     }
     for (const match of uniqueMatches.values()) {
-      const status = (match.status || "").trim().toLowerCase().replace(/[\\s_-]+/g, "");
+      const status = (match.status || "").trim().toLowerCase().replace(/[\s_-]+/g, "");
       if (!FINISHED.has(status) || !Number.isInteger(match.homeScore) || !Number.isInteger(match.awayScore) ||
           (match.homeScore as number) < 0 || (match.awayScore as number) < 0 ||
           !match.homeTeamId || !match.awayTeamId || match.homeTeamId === match.awayTeamId) continue;
