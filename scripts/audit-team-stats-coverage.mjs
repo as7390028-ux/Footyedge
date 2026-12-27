@@ -6,7 +6,7 @@ const databaseId = process.env.APPWRITE_DATABASE_ID;
 const apiKey = process.env.APPWRITE_API_KEY;
 const season = "2026/27";
 const pageSize = 100;
-const finishedStatuses = new Set(["finished", "played", "ft", "full time", "after extra time", "after penalties"]);
+const finishedStatuses = new Set(["finished", "match finished", "played", "ft", "full time", "after extra time", "after penalties"]);
 
 if (!databaseId || !apiKey) throw new Error("Missing APPWRITE_DATABASE_ID or APPWRITE_API_KEY.");
 
@@ -41,7 +41,7 @@ const [matches, stats] = await Promise.all([
   listAll("team_match_stats")
 ]);
 
-const normalize = value => String(value ?? "").trim().toLowerCase().replace(/[\\s_-]+/g, " ");
+const normalize = value => String(value ?? "").normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 const isFinished = status => finishedStatuses.has(normalize(status));
 const fullPeriods = new Set(["full", "all", "full match", "full time", "fulltime"]);
 const fullStats = stats.filter(row => fullPeriods.has(normalize(row.period)));
@@ -60,7 +60,7 @@ for (const match of matches) {
   matchById.set(match.providerId, match);
 }
 
-const finished = [...matchById.values()].filter(match => isFinished(match.status));
+const statusCounts = [...matchById.values()].reduce((counts, match) => { const status = normalize(match.status) || "(empty)"; counts[status] = (counts[status] ?? 0) + 1; return counts; }, {});\nconst finished = [...matchById.values()].filter(match => isFinished(match.status));
 const statsByMatch = new Map();
 const duplicateKeys = new Map();
 const unexpectedStats = [];
@@ -118,7 +118,7 @@ const report = {
   matchesRead: matches.length,
   teamStatsRowsRead: stats.length,
   fullMatchTeamStatsRows: fullStats.length,
-  finishedMatches: finished.length,
+  statusCounts,\n  finishedMatches: finished.length,
   completeMatches: complete,
   completeCoveragePercent: finished.length ? Number((complete / finished.length * 100).toFixed(2)) : null,
   missingMatches: missing.length,
@@ -130,7 +130,7 @@ const report = {
   invalidMatchRows: invalidMatches.length,
   unmatchedMatchIdsWithStats: unmatchedMatchStats
 };
-console.log("TEAM_STATS_COVERAGE_REPORT " + JSON.stringify(report, null, 2));
+console.log("TEAM_STATS_COVERAGE_REPORT " + JSON.stringify(report, null, 2));\nif (finished.length === 0 && matches.length > 0) throw new Error("No finished matches were recognized; refusing to report coverage. Inspect statusCounts.");
 if (missing.length) console.log("MISSING_TEAM_STATS_MATCHES " + JSON.stringify(missing));
 if (duplicateRows.length) console.log("DUPLICATE_TEAM_STATS_KEYS " + JSON.stringify(duplicateRows));
 if (unexpectedStats.length) console.log("UNEXPECTED_TEAM_STATS_ROWS " + JSON.stringify(unexpectedStats));
