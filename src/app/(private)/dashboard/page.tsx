@@ -162,6 +162,9 @@ export default function DashboardPage() {
   const [summaryLoading, setSummaryLoading] = useState(true);
   const [summaryError, setSummaryError] = useState<string | null>(null);
 
+  const [active, setActive] = useState("Overview");
+  const [refreshVersion, setRefreshVersion] = useState(0);
+
   useEffect(() => {
     let mounted = true;
     const loadSummary = async () => {
@@ -181,8 +184,6 @@ export default function DashboardPage() {
     return () => { mounted = false; clearInterval(interval); };
   }, [refreshVersion]);
 
-  const [active, setActive] = useState("Overview");
-  const [refreshVersion, setRefreshVersion] = useState(0);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [selectedCompetition, setSelectedCompetition] = useState("All approved competitions");
   const competitionKeys: Record<string, string> = {
