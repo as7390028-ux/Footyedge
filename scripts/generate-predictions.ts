@@ -1,6 +1,7 @@
 import { Client, ID, Query, TablesDB } from "node-appwrite";
 import { predictMatchFromResults, type CompletedMatch } from "../src/lib/predictions/team-goals";
-import { ALLOWED_COMPETITIONS, ACTIVE_SEASON, isQuarantinedMatchId } from "../src/lib/competitions";\nimport { attachTeamMatchXg, type TeamMatchMetricRow } from "../src/lib/predictions/team-match-xg";
+import { ALLOWED_COMPETITIONS, ACTIVE_SEASON, isQuarantinedMatchId } from "../src/lib/competitions";
+import { attachTeamMatchXg, type TeamMatchMetricRow } from "../src/lib/predictions/team-match-xg";
 
 type MatchRow = {
   $id: string;
@@ -25,7 +26,8 @@ const projectId = process.env.APPWRITE_PROJECT_ID || "6b24fef5000f5d237cd9";
 const databaseId = process.env.APPWRITE_DATABASE_ID;
 const apiKey = process.env.APPWRITE_API_KEY;
 const matchesTableId = process.env.APPWRITE_TABLE_MATCHES || "matches";
-const predictionsTableId = process.env.APPWRITE_TABLE_PREDICTIONS || "prediction_runs";\nconst teamStatsTableId = process.env.APPWRITE_TABLE_TEAM_MATCH_STATS || "team_match_stats";
+const predictionsTableId = process.env.APPWRITE_TABLE_PREDICTIONS || "prediction_runs";
+const teamStatsTableId = process.env.APPWRITE_TABLE_TEAM_MATCH_STATS || "team_match_stats";
 const confirmWrite = process.env.CONFIRM_PREDICTION_WRITE === "true";
 
 if (!databaseId || !apiKey) {
