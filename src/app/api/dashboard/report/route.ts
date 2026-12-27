@@ -11,6 +11,13 @@ type MatchRow = Row & { providerId?: string; competitionKey?: string; season?: s
 type StatRow = Row & { matchId?: string; teamId?: string; period?: string; metrics?: string; };
 const PAGE_SIZE = 100;
 
+function jsonError(message: string, status: number) {
+  return NextResponse.json(
+    { ok: false, error: message },
+    { status, headers: { "Cache-Control": "private, no-store" } }
+  );
+}
+
 async function listAll(tablesDB: ReturnType<typeof getTablesDB>["tablesDB"], databaseId: string, tableId: string, competitionKey: string): Promise<Row[]> {
   const rows: Row[] = [];
   let cursor: string | undefined;
@@ -44,15 +51,15 @@ function csvCell(value: unknown): string {
 
 export async function GET(request: NextRequest) {
   const member = await getAuthenticatedMember();
-  if (!member) return NextResponse.json({ ok: false, error: "Authentication and approved membership are required." }, { status: 401 });
+  if (!member) return jsonError("Authentication and approved membership are required.", 401);
   const matchesTableId = resolveTableId("matches");
   const statsTableId = resolveTableId("team_match_stats");
   const teamsTableId = resolveTableId("teams");
-  if (!matchesTableId || !statsTableId || !teamsTableId) return NextResponse.json({ ok: false, error: "Required Appwrite tables are not configured." }, { status: 500 });
+  if (!matchesTableId || !statsTableId || !teamsTableId) return jsonError("Required Appwrite tables are not configured.", 500);
 
   const requestedCompetition = request.nextUrl.searchParams.get("competitionKey");
   if (requestedCompetition && !ALLOWED_COMPETITIONS.some(item => item.key === requestedCompetition)) {
-    return NextResponse.json({ ok: false, error: "Competition is outside the approved 2026/27 scope." }, { status: 400 });
+    return jsonError("Competition is outside the approved 2026/27 scope.", 400);
   }
 
   try {
@@ -156,9 +163,6 @@ export async function GET(request: NextRequest) {
     });
   } catch (error) {
     console.error("Dashboard report request failed.", error);
-    return NextResponse.json(
-      { ok: false, error: "Unable to generate the match report. Please try again." },
-      { status: 500, headers: { "Cache-Control": "private, no-store" } }
-    );
+    return jsonError("Unable to generate the match report. Please try again.", 500);
   }
 }
