@@ -122,3 +122,6 @@ button{cursor:pointer}
 .match-timeline-event small{color:#777;font-size:9px}
 .match-event-coordinates{color:#777;font-size:9px;font-variant-numeric:tabular-nums}
 @media(max-width:420px){.match-timeline-event{grid-template-columns:34px minmax(0,1fr);gap:7px}.match-event-coordinates{grid-column:2}}
+
+
+.team-search-label{display:flex;flex-direction:column;gap:7px;margin:18px 0 12px;color:#888;font-size:8px;font-weight:700;letter-spacing:.12em}.team-search-input{width:100%;max-width:420px;min-height:40px;padding:10px 12px;border:1px solid #343434;border-radius:6px;background:#080808;color:#f5f5f5;font-size:12px;letter-spacing:normal;outline:none}.team-search-input::placeholder{color:#666}.team-search-input:focus-visible{border-color:#aaa;box-shadow:0 0 0 2px #ffffff20}
