@@ -60,7 +60,8 @@ for (const match of matches) {
   matchById.set(match.providerId, match);
 }
 
-const statusCounts = [...matchById.values()].reduce((counts, match) => { const status = normalize(match.status) || "(empty)"; counts[status] = (counts[status] ?? 0) + 1; return counts; }, {});\nconst finished = [...matchById.values()].filter(match => isFinished(match.status));
+const statusCounts = [...matchById.values()].reduce((counts, match) => { const status = normalize(match.status) || "(empty)"; counts[status] = (counts[status] ?? 0) + 1; return counts; }, {});
+const finished = [...matchById.values()].filter(match => isFinished(match.status));
 const statsByMatch = new Map();
 const duplicateKeys = new Map();
 const unexpectedStats = [];
