@@ -1,0 +1,46 @@
+name: Footyedge enrichment data availability audit
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/audit-enrichment-data-availability.mjs"
+      - ".github/workflows/audit-enrichment-data-availability.yml"
+  workflow_dispatch:
+    inputs:
+      confirm_read_only_audit:
+        description: "Confirm read-only enrichment data audit"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: footyedge-enrichment-data-availability-audit
+  cancel-in-progress: false
+
+jobs:
+  audit-enrichment-data:
+    if: ${{ github.event_name == 'push' || inputs.confirm_read_only_audit }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Appwrite SDK
+        run: npm install --no-save node-appwrite@^26.0.0
+      - name: Check audit script syntax
+        run: node --check scripts/audit-enrichment-data-availability.mjs
+      - name: Audit stored enrichment data (read-only)
+        env:
+          APPWRITE_ENDPOINT: ${{ vars.APPWRITE_ENDPOINT }}
+          APPWRITE_PROJECT_ID: ${{ vars.APPWRITE_PROJECT_ID }}
+          APPWRITE_DATABASE_ID: ${{ vars.APPWRITE_DATABASE_ID }}
+          APPWRITE_API_KEY: ${{ secrets.APPWRITE_API_KEY }}
+        run: node scripts/audit-enrichment-data-availability.mjs
