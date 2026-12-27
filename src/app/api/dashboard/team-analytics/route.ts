@@ -134,7 +134,9 @@ export async function GET(request: NextRequest) {
       if (!teams || (stat.teamId !== teams.home && stat.teamId !== teams.away)) continue;
       const key = stat.matchId + ":" + stat.teamId;
       const previous = latestStats.get(key);
-      if (!previous || Date.parse(stat.$updatedAt || "") > Date.parse(previous.$updatedAt || "")) {
+      const updatedAt = Date.parse(stat.$updatedAt || "");
+      const previousUpdatedAt = Date.parse(previous?.$updatedAt || "");
+      if (!previous || (Number.isFinite(updatedAt) && (!Number.isFinite(previousUpdatedAt) || updatedAt > previousUpdatedAt))) {
         latestStats.set(key, stat);
       }
     }
