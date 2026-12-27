@@ -62,6 +62,53 @@ const matchById = new Map(matches.filter(m => m.providerId && m.homeTeamId && m.
 const finished = [...matchById.values()].filter(m => isFinished(m.status));
 const finishedIds = new Set(finished.map(m => String(m.providerId)));
 const relevantRows = stats.filter(r => finishedIds.has(String(r.matchId)) && ["full","all","full match","full time","fulltime"].includes(normalize(r.period)));
+// Physical-performance coverage by competition and match (read-only).
+const physicalMetric = entry => /physical|distance|sprint|running|walking/i.test(
+  String(entry.group)+" "+String(entry.key)+" "+String(entry.title)
+);
+const physicalByMatch = new Map(finished.map(m => [String(m.providerId), {
+  competitionKey: String(m.competitionKey ?? m.competition ?? m.leagueKey ?? "unknown"),
+  matchId: String(m.providerId),
+  homeTeamId: String(m.homeTeamId),
+  awayTeamId: String(m.awayTeamId),
+  home: false,
+  away: false,
+  homeFields: [],
+  awayFields: []
+}]));
+for (const row of relevantRows) {
+  const match = matchById.get(String(row.matchId));
+  if (!match) continue;
+  const parsed = parseMetrics(row.metrics);
+  if (!parsed) continue;
+  const entries = metricEntries(parsed).filter(physicalMetric);
+  const side = String(row.teamId) === String(match.homeTeamId) ? "home" :
+    String(row.teamId) === String(match.awayTeamId) ? "away" : null;
+  if (!side) continue;
+  const populated = entries.filter(e => e.value !== null && e.value !== undefined && String(e.value).trim() !== "");
+  const item = physicalByMatch.get(String(row.matchId));
+  if (populated.length) item[side] = true;
+  item[side+"Fields"] = [...new Set([...item[side+"Fields"], ...populated.map(e => e.title)])];
+}
+const physicalCompetitionMap = new Map();
+for (const item of physicalByMatch.values()) {
+  const c = physicalCompetitionMap.get(item.competitionKey) || {
+    competitionKey:item.competitionKey, finishedMatches:0, bothTeamsWithPhysicalMetrics:0,
+    oneTeamWithPhysicalMetrics:0, neitherTeamWithPhysicalMetrics:0, missingOrPartialMatchIds:[]
+  };
+  c.finishedMatches++;
+  const count = Number(item.home)+Number(item.away);
+  if (count===2) c.bothTeamsWithPhysicalMetrics++;
+  else if (count===1) c.oneTeamWithPhysicalMetrics++;
+  else c.neitherTeamWithPhysicalMetrics++;
+  if (count!==2) c.missingOrPartialMatchIds.push({
+    matchId:item.matchId, homeTeamId:item.homeTeamId, awayTeamId:item.awayTeamId,
+    homeHasPhysicalMetrics:item.home, awayHasPhysicalMetrics:item.away,
+    homeFields:item.homeFields, awayFields:item.awayFields
+  });
+  physicalCompetitionMap.set(item.competitionKey,c);
+}
+const physicalCoverageByCompetition=[...physicalCompetitionMap.values()].sort((a,b)=>a.competitionKey.localeCompare(b.competitionKey));
 const fieldCounts = new Map();
 const groupCounts = new Map();
 const rowIssues = { malformedMetrics: 0, emptyMetrics: 0, rowsWithoutFields: 0, unexpectedTeams: 0 };
@@ -122,7 +169,7 @@ const report = {
   teamStatsRowsRead:stats.length, finishedFullMatchRows:relevantRows.length,
   distinctMetricFields:fields.length, metricObservations:totalFields, rowsWithoutFields:rowIssues.rowsWithoutFields,
   rowIssues, asymmetricMatchesWithMetricDifferences:asymmetricPairs, missingHomeMetricInstances:missingHomeFields, missingAwayMetricInstances:missingAwayFields,
-  groups, keyFindings, topFields:fields.slice(0,100)
+  groups, physicalCoverageByCompetition, keyFindings, topFields:fields.slice(0,100)
 };
 console.log("TEAM_STATS_METRIC_CONTENT_REPORT " + JSON.stringify(report,null,2));
 if (process.env.GITHUB_STEP_SUMMARY) {
@@ -138,7 +185,7 @@ if (process.env.GITHUB_STEP_SUMMARY) {
     "- Matches with home/away metric-key differences: "+asymmetricPairs,
     "- Missing home-side field instances: "+missingHomeFields,
     "- Missing away-side field instances: "+missingAwayFields,"",
-    "## Metric groups","",
+    "## Physical metric coverage by competition","",\n    "| Competition key | Finished matches | Both teams covered | One team covered | Neither covered |","|---|---:|---:|---:|---:|",\n    ...physicalCoverageByCompetition.map(c=>"| "+c.competitionKey+" | "+c.finishedMatches+" | "+c.bothTeamsWithPhysicalMetrics+" | "+c.oneTeamWithPhysicalMetrics+" | "+c.neitherTeamWithPhysicalMetrics+" |"),\n    "","## Metric groups","",
     "| Group | Observations | Distinct keys |","|---|---:|---:|",
     ...groups.map(g=>"| "+g.group+" | "+g.metricObservations+" | "+g.distinctMetricKeys+" |"),
     "","## Important metric fields","",
