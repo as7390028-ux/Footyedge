@@ -93,6 +93,7 @@ async function main() {
     competitionKey: string;
     actual: number;
     predicted: number;
+    baselinePredicted: number;
     brier: number;
     logLoss: number;
     bttsBrier: number;
