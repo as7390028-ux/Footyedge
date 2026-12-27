@@ -41,20 +41,30 @@ export async function GET(request: NextRequest) {
         return;
       }
       try {
-        const page = await tablesDB.listRows({
-          databaseId,
-          tableId,
-          queries: [
-            Query.equal("season", ACTIVE_SEASON),
-            Query.equal("competitionKey", competitionKey),
-            Query.equal("matchId", matchId),
-            Query.limit(100)
-          ]
-        });
-        detail[outputKey] = ((page.rows || []) as unknown as MatchDataRow[]).filter(row =>
-          row.season === ACTIVE_SEASON && row.competitionKey === competitionKey &&
-          (row.matchId === matchId || row.providerId === matchId)
-        );
+        const rows: MatchDataRow[] = [];
+        let cursor: string | undefined;
+        while (true) {
+          const page = await tablesDB.listRows({
+            databaseId,
+            tableId,
+            queries: [
+              Query.equal("season", ACTIVE_SEASON),
+              Query.equal("competitionKey", competitionKey),
+              Query.equal("matchId", matchId),
+              Query.limit(100),
+              ...(cursor ? [Query.cursorAfter(cursor)] : [])
+            ]
+          });
+          const pageRows = (page.rows || []) as unknown as MatchDataRow[];
+          rows.push(...pageRows.filter(row =>
+            row.season === ACTIVE_SEASON && row.competitionKey === competitionKey &&
+            row.matchId === matchId
+          ));
+          if (pageRows.length < 100) break;
+          cursor = pageRows[pageRows.length - 1]?.$id;
+          if (!cursor) throw new Error("Match detail pagination stopped because the last row had no ID.");
+        }
+        detail[outputKey] = rows;
       } catch {
         detail[outputKey] = [];
         unavailable.push(tableKey);
