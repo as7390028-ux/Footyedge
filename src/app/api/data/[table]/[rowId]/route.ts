@@ -12,7 +12,10 @@ export const dynamic = "force-dynamic";
 const recordSchema = z.record(z.string(), z.unknown());
 
 function jsonError(message: string, status: number) {
-  return NextResponse.json({ ok: false, error: message }, { status });
+  return NextResponse.json(
+    { ok: false, error: message },
+    { status, headers: { "Cache-Control": "private, no-store" } }
+  );
 }
 
 async function routeTarget(params: Promise<{ table: string; rowId: string }>) {
@@ -46,8 +49,12 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ ta
     if (relatedMatchId && isQuarantinedMatchId(relatedMatchId)) {
       return jsonError("This provider match is explicitly excluded from production data.", 423);
     }
-    return NextResponse.json({ ok: true, row });
-  } catch {
+    return NextResponse.json(
+      { ok: true, row },
+      { headers: { "Cache-Control": "private, no-store" } }
+    );
+  } catch (error) {
+    console.error("Data record read request failed.", error);
     return jsonError("Record not found or unavailable.", 404);
   }
 }
@@ -84,8 +91,8 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ t
     auditData("update", target.table, row.$id, member);
     return NextResponse.json({ ok: true, row });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unable to update database record.";
-    return jsonError(message, 400);
+    console.error("Data record update request failed.", error);
+    return jsonError("Unable to update the record. Check the submitted data and try again.", 400);
   }
 }
 
@@ -101,8 +108,12 @@ export async function DELETE(_request: NextRequest, context: { params: Promise<{
     const { tablesDB, databaseId } = getTablesDB();
     await tablesDB.deleteRow({ databaseId, tableId: target.tableId, rowId: target.rowId });
     auditData("delete", target.table, target.rowId, member);
-    return NextResponse.json({ ok: true, deleted: target.rowId });
-  } catch {
+    return NextResponse.json(
+      { ok: true, deleted: target.rowId },
+      { headers: { "Cache-Control": "private, no-store" } }
+    );
+  } catch (error) {
+    console.error("Data record delete request failed.", error);
     return jsonError("Record not found or could not be deleted.", 404);
   }
 }
