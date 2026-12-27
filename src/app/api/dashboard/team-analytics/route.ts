@@ -26,9 +26,28 @@ function numeric(value: unknown): number | null {
   return null;
 }
 function metric(metrics: Record<string, unknown>, aliases: string[]): number | null {
-  const entries = Object.entries(metrics);
-  const found = entries.find(([key]) => aliases.includes(normalize(key)));
-  return found ? numeric(found[1]) : null;
+  const wanted = new Set(aliases.map(normalize));
+  const visit = (value: unknown): number | null => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return numeric(value);
+    const record = value as Record<string, unknown>;
+    for (const [key, item] of Object.entries(record)) {
+      if (wanted.has(normalize(key))) {
+        if (item && typeof item === "object" && !Array.isArray(item)) {
+          const nested = item as Record<string, unknown>;
+          const parsed = numeric(nested.value ?? nested.displayValue ?? nested.amount);
+          if (parsed !== null) return parsed;
+        }
+        const parsed = numeric(item);
+        if (parsed !== null) return parsed;
+      }
+    }
+    for (const item of Object.values(record)) {
+      const found = visit(item);
+      if (found !== null) return found;
+    }
+    return null;
+  };
+  return visit(metrics);
 }
 function fullPeriod(value: unknown): boolean {
   return ["full", "all", "fullmatch", "fulltime"].includes(normalize(value));
