@@ -31,6 +31,14 @@ async function main(){
  const [predRows,matchRows]=await Promise.all([allRows(predictionsTableId),allRows(matchesTableId)]);
  const matchMap=new Map();
  for(const m of matchRows) if(m.providerId&&m.season===ACTIVE_SEASON)matchMap.set(m.providerId,m);
+ const predIds=predRows.map(r=>r.matchId).filter(Boolean);
+ const allMatchMap=new Map(matchRows.filter(m=>m.providerId).map(m=>[m.providerId,m]));
+ const overlapAny=predIds.filter(id=>allMatchMap.has(id)).length;
+ const overlapActive=predIds.filter(id=>matchMap.has(id)).length;
+ const overlapFinished=predIds.filter(id=>{const m=matchMap.get(id);return m&&finished.has((m.status||"").trim().toLowerCase());}).length;
+ const overlapScored=predIds.filter(id=>{const m=matchMap.get(id);return m&&Number.isInteger(m.homeScore)&&Number.isInteger(m.awayScore);}).length;
+ const samplePredictionIds=predIds.slice(0,8);
+ const sampleMatchedRows=samplePredictionIds.map(id=>({matchId:id,match:allMatchMap.get(id)?{providerId:allMatchMap.get(id).providerId,season:allMatchMap.get(id).season,status:allMatchMap.get(id).status,kickoffAt:allMatchMap.get(id).kickoffAt}:null}));
  const evaluated=[]; let skipped=0;
  for(const row of predRows){
   if(!row.matchId) {skipped++;continue;}
@@ -63,7 +71,7 @@ async function main(){
   return {range:`${Math.round(lower*100)}-${Math.min(100,Math.round(upper*100))}%`,count:group.length,meanConfidence:mean(group.map(x=>x.confidence)),accuracy:mean(group.map(x=>x.correct?1:0))};
  }).filter(x=>x.count>0);
  const versions=[...new Set(evaluated.map(x=>x.modelVersion))];
- const report={status:"success",mode:"read-only",season:ACTIVE_SEASON,predictionRowsRead:predRows.length,matchRowsRead:matchRows.length,samplePredictionFields:Object.keys(predRows[0]||{}),samplePredictionValues:Object.fromEntries(Object.entries(predRows[0]||{}).filter(([k])=>/match|probab|goal|score|version|season/i.test(k)).map(([k,v])=>[k,typeof v==="string"?v.slice(0,180):v])),sampleMatchFields:Object.keys(matchRows[0]||{}),sampleMatchValues:Object.fromEntries(Object.entries(matchRows[0]||{}).filter(([k])=>/provider|status|season|score|kickoff/i.test(k)).map(([k,v])=>[k,v])),evaluatedPredictions:evaluated.length,skippedNotEvaluable:skipped,modelVersions:versions,metrics:{
+ const report={status:"success",mode:"read-only",season:ACTIVE_SEASON,predictionRowsRead:predRows.length,matchRowsRead:matchRows.length,predictionMatchIdOverlapAny:overlapAny,predictionMatchIdOverlapActiveSeason:overlapActive,predictionMatchIdOverlapFinished:overlapFinished,predictionMatchIdOverlapScored:overlapScored,samplePredictionIds,sampleMatchedRows,samplePredictionFields:Object.keys(predRows[0]||{}),samplePredictionValues:Object.fromEntries(Object.entries(predRows[0]||{}).filter(([k])=>/match|probab|goal|score|version|season/i.test(k)).map(([k,v])=>[k,typeof v==="string"?v.slice(0,180):v])),sampleMatchFields:Object.keys(matchRows[0]||{}),sampleMatchValues:Object.fromEntries(Object.entries(matchRows[0]||{}).filter(([k])=>/provider|status|season|score|kickoff/i.test(k)).map(([k,v])=>[k,v])),evaluatedPredictions:evaluated.length,skippedNotEvaluable:skipped,modelVersions:versions,metrics:{
   outcomeAccuracy:mean(evaluated.map(x=>x.correct?1:0)),
   multiclassBrierScore:mean(evaluated.map(x=>x.brier)),
   outcomeLogLoss:mean(evaluated.map(x=>x.logLoss)),
