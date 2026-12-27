@@ -395,7 +395,7 @@ export default function DashboardPage() {
               {!matchCentreLoading && !matchCentreError && matchCentreDetails && <div className="match-detail-grid">
                 {([{key:"events",label:"MATCH EVENTS"},{key:"lineups",label:"STARTING LINEUPS & SUBSTITUTES"},{key:"shots",label:"SHOT DATA"},{key:"teamStats",label:"TEAM STATISTICS"}] as const).map(section => {
                   const rows = matchCentreDetails[section.key];
-                  return <article className="panel match-detail-card" key={section.key}><div className="panel-header"><div><div className="panel-kicker">{section.label}</div><h2>{rows.length} RECORDS</h2></div></div>
+                  return <article className="panel match-detail-card" key={section.key}><div className="panel-header"><div><div className="panel-kicker">{section.label}</div><h2>{section.key === "lineups" ? rows.filter(row => row.isStarting === true).length + " STARTERS · " + rows.filter(row => row.isStarting !== true).length + " SUBS" : rows.length + " RECORDS"}</h2></div></div>
                     {rows.length === 0 ? <p className="prediction-note">No records returned for this match.</p> : section.key === "lineups" ? <div className="lineup-team-groups">{[...new Set(rows.map(row => String(row.teamId || "")).filter(Boolean))].map(teamId => <div className="lineup-team-group" key={teamId}>
                       <h3>{teamId === selectedMatch?.homeTeamId ? selectedMatch.homeTeamName : teamId === selectedMatch?.awayTeamId ? selectedMatch.awayTeamName : teamId}</h3>
                       <div className="match-detail-records">{rows.filter(row => String(row.teamId || "") === teamId).map((row,index) => <article className="match-detail-entry lineup-player" key={String(row.$id || row.playerId || index)}>
