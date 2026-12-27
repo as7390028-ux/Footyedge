@@ -12,7 +12,9 @@ if(!databaseId||!apiKey) throw new Error("Missing APPWRITE_DATABASE_ID or APPWRI
 
 const client=new Client().setEndpoint(endpoint).setProject(projectId).setKey(apiKey);
 const db=new TablesDB(client);
-const finished=new Set(["finished","complete","completed","ft","aet","after extra time","pen","penalties","after penalties"]);
+const finished=new Set(["finished","played","matchfinished","complete","completed","fulltime","ft","aet","afterextratime","pen","afterpenalties"]);
+function normalizeStatus(value){return String(value??"").trim().toLowerCase().replace(/[\\s_-]+/g,"");}
+function isFinished(value){return finished.has(normalizeStatus(value));}
 function parse(value) { if(!value)return null; try { const v=JSON.parse(value); return v&&typeof v==="object"?v:null; } catch{return null;} }
 function clamp(p){return Math.min(1-1e-12,Math.max(1e-12,p));}
 function mean(values){return values.length?values.reduce((a,b)=>a+b,0)/values.length:null;}
@@ -35,7 +37,7 @@ async function main(){
  const allMatchMap=new Map(matchRows.filter(m=>m.providerId).map(m=>[m.providerId,m]));
  const overlapAny=predIds.filter(id=>allMatchMap.has(id)).length;
  const overlapActive=predIds.filter(id=>matchMap.has(id)).length;
- const overlapFinished=predIds.filter(id=>{const m=matchMap.get(id);return m&&finished.has((m.status||"").trim().toLowerCase());}).length;
+ const overlapFinished=predIds.filter(id=>{const m=matchMap.get(id);return m&&isFinished(m.status);}).length;
  const overlapScored=predIds.filter(id=>{const m=matchMap.get(id);return m&&Number.isInteger(m.homeScore)&&Number.isInteger(m.awayScore);}).length;
  const samplePredictionIds=predIds.slice(0,8);
  const sampleMatchedRows=samplePredictionIds.map(id=>({matchId:id,match:allMatchMap.get(id)?{providerId:allMatchMap.get(id).providerId,season:allMatchMap.get(id).season,status:allMatchMap.get(id).status,kickoffAt:allMatchMap.get(id).kickoffAt}:null}));
@@ -44,7 +46,7 @@ async function main(){
   if(!row.matchId){skipped++;skipReasons.missingMatchId++;continue;}
   const match=matchMap.get(row.matchId);
   if(!match){skipped++;skipReasons.matchNotFound++;continue;}
-  if(!finished.has((match.status||"").trim().toLowerCase())){skipped++;skipReasons.notFinished++;continue;}
+  if(!isFinished(match.status)){skipped++;skipReasons.notFinished++;continue;}
   if(!Number.isInteger(match.homeScore)||!Number.isInteger(match.awayScore)||match.homeScore<0||match.awayScore<0){skipped++;skipReasons.missingScore++;continue;}
   const kickoff=Date.parse(match.kickoffAt||"");
   const generated=Date.parse(row.generatedAt||"");
