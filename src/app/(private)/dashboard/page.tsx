@@ -93,9 +93,10 @@ interface StandingRow {
 
 interface TeamAnalyticsRow {
   teamId: string; teamName: string; played: number; homePlayed: number; awayPlayed: number;
-  goalsFor: number; goalsAgainst: number; homeGoalsFor: number; awayGoalsFor: number;
+  goalsFor: number; goalsAgainst: number; homeGoalsFor: number; awayGoalsFor: number; homeGoalsAgainst: number; awayGoalsAgainst: number;
   xgTotal: number; xgMatches: number; homeXg: number; awayXg: number;
   goalsForPerMatch: number; goalsAgainstPerMatch: number;
+  homeGoalsForPerMatch: number; awayGoalsForPerMatch: number; homeGoalsAgainstPerMatch: number; awayGoalsAgainstPerMatch: number;
   xgPerMatch: number | null; homeXgPerMatch: number | null; awayXgPerMatch: number | null;
 }
 
@@ -104,6 +105,8 @@ type DashboardSummary = {
   upcomingFixtures: number; completedMatches: number; teams: number;
   lastUpdatedAt: string | null;
 };
+
+type LeagueGoalTotals = { completedMatches: number; homeGoals: number; awayGoals: number; totalGoals: number; averageHomeGoals: number; averageAwayGoals: number };
 
 export default function DashboardPage() {
   const [fixtureMode, setFixtureMode] = useState<"upcoming" | "results">("upcoming");
@@ -121,6 +124,7 @@ export default function DashboardPage() {
   const [standingsLoading, setStandingsLoading] = useState(false);
   const [standingsError, setStandingsError] = useState<string | null>(null);
   const [teamAnalytics, setTeamAnalytics] = useState<TeamAnalyticsRow[]>([]);
+  const [leagueGoalTotals, setLeagueGoalTotals] = useState<LeagueGoalTotals | null>(null);
   const [teamSearch, setTeamSearch] = useState("");
   const [teamAnalyticsLoading, setTeamAnalyticsLoading] = useState(false);
   const [teamAnalyticsError, setTeamAnalyticsError] = useState<string | null>(null);
@@ -267,7 +271,7 @@ export default function DashboardPage() {
         const response = await fetch("/api/dashboard/team-analytics" + params, { credentials: "same-origin", cache: "no-store" });
         const payload = await response.json();
         if (!response.ok || !payload.ok) throw new Error(payload.error || "Team analytics could not be loaded.");
-        if (mounted) setTeamAnalytics(Array.isArray(payload.teams) ? payload.teams as TeamAnalyticsRow[] : []);
+        if (mounted) { setTeamAnalytics(Array.isArray(payload.teams) ? payload.teams as TeamAnalyticsRow[] : []); setLeagueGoalTotals(payload.leagueTotals as LeagueGoalTotals || null); }
       } catch (error) {
         if (mounted) setTeamAnalyticsError(error instanceof Error ? error.message : "Team analytics could not be loaded.");
       } finally {
@@ -416,8 +420,8 @@ export default function DashboardPage() {
             {teamAnalyticsLoading && <div className="empty-panel"><p className="empty-copy">Calculating team statistics…</p></div>}
             {teamAnalyticsError && <div className="status-alert status-alert-error">{teamAnalyticsError}</div>}
             {!teamAnalyticsLoading && !teamAnalyticsError && teamAnalytics.length === 0 && <EmptyPanel title="No team statistics available" detail="Team analytics will appear when completed match scores and team-level statistics are available."/>}
-            <label className="team-search-label">FILTER BY TEAM<input aria-label="Filter team analytics" type="search" value={teamSearch} onChange={event => setTeamSearch(event.target.value)} placeholder="Type a club name" className="team-search-input" /></label>{teamAnalytics.length > 0 && (filteredTeams.length > 0 ? <div className="standings-wrap"><table className="standings-table"><thead><tr><th>#</th><th>TEAM</th><th>P</th><th>GF</th><th>GA</th><th>HOME GF</th><th>AWAY GF</th><th>xG/Match</th><th>HOME xG</th><th>AWAY xG</th></tr></thead><tbody>{filteredTeams.map((team,index)=><tr key={team.teamId}><td>{index+1}</td><td><strong>{team.teamName}</strong></td><td>{team.played}</td><td>{team.goalsFor}</td><td>{team.goalsAgainst}</td><td>{team.homeGoalsFor}</td><td>{team.awayGoalsFor}</td><td>{team.xgPerMatch === null ? "—" : team.xgPerMatch.toFixed(2)}</td><td>{team.homeXgPerMatch === null ? "—" : team.homeXgPerMatch.toFixed(2)}</td><td>{team.awayXgPerMatch === null ? "—" : team.awayXgPerMatch.toFixed(2)}</td></tr>)}</tbody></table></div> : <EmptyPanel title="No matching teams" detail="Try another club name or clear the search field."/>)}
-            <p className="data-note">xG values are shown only when matching full-match team statistics exist. A dash means data is unavailable, not zero.</p>
+            <label className="team-search-label">SELECT LEAGUE<select aria-label="Select league for team statistics" className="team-search-input" value={selectedCompetition} onChange={event => setSelectedCompetition(event.target.value)}><option value="All approved competitions">All 11 competitions</option>{competitions.map(competition => <option key={competition} value={competition}>{competition}</option>)}</select></label>{leagueGoalTotals && <div className="stat-grid analytics-league-totals"><article className="stat-card"><div className="stat-top"><span>LEAGUE HOME GOALS</span></div><div className="stat-value">{leagueGoalTotals.homeGoals.toLocaleString()}</div><div className="stat-foot">{leagueGoalTotals.averageHomeGoals.toFixed(2)} per completed match</div></article><article className="stat-card"><div className="stat-top"><span>LEAGUE AWAY GOALS</span></div><div className="stat-value">{leagueGoalTotals.awayGoals.toLocaleString()}</div><div className="stat-foot">{leagueGoalTotals.averageAwayGoals.toFixed(2)} per completed match</div></article><article className="stat-card"><div className="stat-top"><span>TOTAL LEAGUE GOALS</span></div><div className="stat-value">{leagueGoalTotals.totalGoals.toLocaleString()}</div><div className="stat-foot">{leagueGoalTotals.completedMatches.toLocaleString()} completed matches</div></article></div>}<label className="team-search-label">FILTER BY TEAM<input aria-label="Filter team analytics" type="search" value={teamSearch} onChange={event => setTeamSearch(event.target.value)} placeholder="Type a club name" className="team-search-input" /></label>{teamAnalytics.length > 0 && (filteredTeams.length > 0 ? <div className="standings-wrap"><table className="standings-table"><thead><tr><th>#</th><th>TEAM</th><th>P</th><th>GF</th><th>GA</th><th>HOME GF</th><th>HOME GA</th><th>AWAY GF</th><th>AWAY GA</th><th>TOTAL xG</th><th>xG/Match</th><th>HOME xG</th><th>AWAY xG</th></tr></thead><tbody>{filteredTeams.map((team,index)=><tr key={team.teamId}><td>{index+1}</td><td><strong>{team.teamName}</strong></td><td>{team.played}</td><td>{team.goalsFor}</td><td>{team.goalsAgainst}</td><td>{team.homeGoalsFor}</td><td>{team.homeGoalsAgainst}</td><td>{team.awayGoalsFor}</td><td>{team.awayGoalsAgainst}</td><td>{team.xgMatches ? team.xgTotal.toFixed(2) : "—"}</td><td>{team.xgPerMatch === null ? "—" : team.xgPerMatch.toFixed(2)}</td><td>{team.homeXgPerMatch === null ? "—" : team.homeXgPerMatch.toFixed(2)}</td><td>{team.awayXgPerMatch === null ? "—" : team.awayXgPerMatch.toFixed(2)}</td></tr>)}</tbody></table></div> : <EmptyPanel title="No matching teams" detail="Try another club name or clear the search field."/>)}
+            <p className="data-note">Home/away goals for and against use completed scores. xG totals and averages use available full-match team statistics only; a dash means unavailable, not zero. “All 11 competitions” combines the approved competitions for 2026/27.</p>
           </section> : active === "Statistics calculator" ? <section className="panel full-panel">
             <div className="panel-header"><div><div className="panel-kicker">DESCRIPTIVE TEAM MODEL</div><h2>Football statistics calculator</h2><p>Load a team’s completed-match totals or enter your own figures to calculate descriptive scoring and xG averages.</p></div><span className="count-pill">NO OUTCOME FORECASTS</span></div>
             <label className="calculator-field calculator-team-picker">LOAD REAL TEAM TOTALS<select className="team-search-input" value={calculatorTeamId} onChange={event => { const team = teamAnalytics.find(item => item.teamId === event.target.value); setCalculatorTeamId(event.target.value); if (team) { setCalculatorMatches(String(team.played)); setCalculatorGoalsFor(String(team.goalsFor)); setCalculatorGoalsAgainst(String(team.goalsAgainst)); setCalculatorXg(team.xgMatches > 0 ? String(team.xgTotal) : ""); } }}><option value="">Manual entry</option>{teamAnalytics.map(team => <option key={team.teamId} value={team.teamId}>{team.teamName}</option>)}</select></label>
