@@ -140,6 +140,13 @@ async function main() {
     const probabilities = prediction.forecast.probabilities;
     const actual = target.homeScore! > target.awayScore! ? 0 : target.homeScore === target.awayScore ? 1 : 2;
     const outcomeProbabilities = [probabilities.homeWin, probabilities.draw, probabilities.awayWin];
+    const historicalOutcomeCounts = [0, 0, 0];
+    for (const previous of history) {
+      if (previous.homeScore! > previous.awayScore!) historicalOutcomeCounts[0] += 1;
+      else if (previous.homeScore === previous.awayScore) historicalOutcomeCounts[1] += 1;
+      else historicalOutcomeCounts[2] += 1;
+    }
+    const baselinePredicted = historicalOutcomeCounts.indexOf(Math.max(...historicalOutcomeCounts));
     const brier = outcomeProbabilities.reduce((sum, value, index) => sum + (value - (index === actual ? 1 : 0)) ** 2, 0);
     const totalGoals = target.homeScore! + target.awayScore!;
     const actualBtts = target.homeScore! > 0 && target.awayScore! > 0 ? 1 : 0;
@@ -201,7 +208,7 @@ async function main() {
     xgTrainingMatchesUsed: evaluated.reduce((sum, row) => sum + row.xgTrainingMatches, 0),
     goalsFallbackMatchesUsed: evaluated.reduce((sum, row) => sum + row.goalsFallbackMatches, 0),
     metrics: {
-      outcomeAccuracy: mean(evaluated.map(row => Number(row.actual === row.predicted))),
+      outcomeAccuracy: mean(evaluated.map(row => Number(row.actual === row.predicted))),\n      historicalMajorityBaselineAccuracy: mean(evaluated.map(row => Number(row.actual === row.baselinePredicted))),
       multiclassBrierScore: mean(evaluated.map(row => row.brier)),
       outcomeLogLoss: mean(evaluated.map(row => row.logLoss)),
       bttsBrierScore: mean(evaluated.map(row => row.bttsBrier)),
