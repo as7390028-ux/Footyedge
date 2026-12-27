@@ -87,6 +87,10 @@ interface StandingRow {
   lost: number;
   goalsFor: number;
   goalsAgainst: number;
+  homeGoalsFor: number;
+  homeGoalsAgainst: number;
+  awayGoalsFor: number;
+  awayGoalsAgainst: number;
   goalDifference: number;
   points: number;
 }
@@ -451,7 +455,7 @@ export default function DashboardPage() {
             {standingsLoading && <div className="empty-panel"><p className="empty-copy">Calculating standings…</p></div>}
             {standingsError && <div className="status-alert status-alert-error">{standingsError}</div>}
             {!standingsLoading && !standingsError && standings.length === 0 && <EmptyPanel title="No completed results yet" detail="The table will populate when completed 2026/27 match scores are available for this competition."/>}
-            {standings.length > 0 && <div className="standings-wrap"><table className="standings-table"><thead><tr><th>#</th><th>TEAM</th><th>P</th><th>W</th><th>D</th><th>L</th><th>GF</th><th>GA</th><th>GD</th><th>PTS</th></tr></thead><tbody>{standings.map((team,index)=><tr key={team.teamId}><td>{index+1}</td><td><strong>{team.teamName}</strong></td><td>{team.played}</td><td>{team.won}</td><td>{team.drawn}</td><td>{team.lost}</td><td>{team.goalsFor}</td><td>{team.goalsAgainst}</td><td>{team.goalDifference > 0 ? "+" : ""}{team.goalDifference}</td><td><strong>{team.points}</strong></td></tr>)}</tbody></table></div>}
+            {standings.length > 0 && <div className="standings-wrap"><table className="standings-table"><thead><tr><th>#</th><th>TEAM</th><th>P</th><th>W</th><th>D</th><th>L</th><th>GF</th><th>GA</th><th>HOME GF</th><th>HOME GA</th><th>AWAY GF</th><th>AWAY GA</th><th>GD</th><th>PTS</th></tr></thead><tbody>{standings.map((team,index)=><tr key={team.teamId}><td>{index+1}</td><td><strong>{team.teamName}</strong></td><td>{team.played}</td><td>{team.won}</td><td>{team.drawn}</td><td>{team.lost}</td><td>{team.goalsFor}</td><td>{team.goalsAgainst}</td><td>{team.homeGoalsFor}</td><td>{team.homeGoalsAgainst}</td><td>{team.awayGoalsFor}</td><td>{team.awayGoalsAgainst}</td><td>{team.goalDifference > 0 ? "+" : ""}{team.goalDifference}</td><td><strong>{team.points}</strong></td></tr>)}</tbody></table></div>}
           </section> : active === "Data quality" ? <section className="panel full-panel">
             <div className="panel-header"><div><div className="panel-kicker">SEASON DATA MONITORING</div><h2>Data quality</h2><p>Live dashboard indicators from the approved 2026/27 summary endpoint.</p></div><span className="count-pill">{summary ? "SUMMARY AVAILABLE" : "AWAITING DATA"}</span></div>
             <div className="stat-grid">
