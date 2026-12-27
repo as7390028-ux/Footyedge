@@ -32,7 +32,9 @@ const clamp=(v:number)=>Math.min(1-1e-15,Math.max(1e-15,v));
 const mean=(a:number[])=>a.length?a.reduce((s,v)=>s+v,0)/a.length:null;
 async function main(){
  const all:MatchRow[]=[];
- for(const c of ALLOWED_COMPETITIONS) all.push(...await listCompetitionMatches(c.key));
+ const rowsByCompetition:Array<{competitionKey:string;rows:number}>=[];
+ for(const competition of ALLOWED_COMPETITIONS){const batch=await listCompetitionMatches(competition.key);rowsByCompetition.push({competitionKey:competition.key,rows:batch.length});all.push(...batch);}
+ const statusCounts:Record<string,number>={};for(const row of all){const status=normalize(row.status||"blank");statusCounts[status]=(statusCounts[status]||0)+1;}
  const seen=new Set<string>();
  const matches=all.filter(m=>{
   const key=String(m.providerId||"");if(!key||seen.has(key))return false;seen.add(key);
@@ -59,7 +61,7 @@ async function main(){
   const actualOver35=target.homeScore!+target.awayScore!>=4?1:0;
   const most=prediction.forecast.mostLikelyScore;
   evaluated.push({
-   competitionKey:target.competitionKey,matchId:target.providerId,modelVersion:"venue-split-goals-v1",
+   competitionKey:target.competitionKey!,
    actual,predicted:probs.indexOf(Math.max(...probs)),brier,
    logLoss:-Math.log(clamp(probs[actual])),
    bttsBrier:(p.bothTeamsToScore-actualBtts)**2,
@@ -75,7 +77,7 @@ async function main(){
  const bins=Array.from({length:5},(_,i)=>{
   const lower=.4+i*.1,upper=lower+.1;
   const rows=evaluated.filter(r=>r.confidence>=lower&&(i===4?r.confidence<=1:r.confidence<upper));
-  return {range:lower.toFixed(1)+"-"+upper.toFixed(1),matches:rows.length,accuracy:mean(rows.map(r=>r.actual===r.predicted))};
+  return {range:lower.toFixed(1)+"-"+upper.toFixed(1),matches:rows.length,accuracy:mean(rows.map(r=>Number(r.actual===r.predicted)))};
  });
  const byCompetition=ALLOWED_COMPETITIONS.map(c=>{
   const rows=evaluated.filter(r=>r.competitionKey===c.key);
@@ -83,16 +85,17 @@ async function main(){
  }).filter(r=>r.evaluated>0);
  const report={
   status:"success",mode:"read-only-walk-forward",season:ACTIVE_SEASON,model:"venue-split-goals-v1",
+  rowsRead:all.length,rowsByCompetition,statusCounts,sampleRows:all.slice(0,6).map(m=>({providerId:m.providerId,competitionKey:m.competitionKey,season:m.season,status:m.status,kickoffAt:m.kickoffAt,homeScore:m.homeScore,awayScore:m.awayScore})),
   rowsRead:all.length,rowsByCompetition,statusCounts,sampleRows:all.slice(0,6).map(m=>({providerId:m.providerId,competitionKey:m.competitionKey,season:m.season,status:m.status,kickoffAt:m.kickoffAt,homeScore:m.homeScore,awayScore:m.awayScore})),finishedMatchesAvailable:matches.length,evaluatedPredictions:evaluated.length,skippedInsufficientHistory:insufficient,
   metrics:{
-   outcomeAccuracy:mean(evaluated.map(r=>r.actual===r.predicted)),
+   outcomeAccuracy:mean(evaluated.map(r=>Number(r.actual===r.predicted))),
    multiclassBrierScore:mean(evaluated.map(r=>r.brier)),
    outcomeLogLoss:mean(evaluated.map(r=>r.logLoss)),
    bttsBrierScore:mean(evaluated.map(r=>r.bttsBrier)),
    over15BrierScore:mean(evaluated.map(r=>r.over15Brier)),
    over25BrierScore:mean(evaluated.map(r=>r.over25Brier)),
    over35BrierScore:mean(evaluated.map(r=>r.over35Brier)),
-   exactScoreAccuracy:mean(evaluated.map(r=>r.exactScore)),
+   exactScoreAccuracy:mean(evaluated.map(r=>Number(r.exactScore))),
    goalsMeanAbsoluteError:mean(evaluated.flatMap(r=>[r.homeGoalsError,r.awayGoalsError]))
   },confidenceBins:bins,byCompetition,
   limitations:["Uses only 2026/27 completed matches available in Appwrite.","Reconstructs each forecast from earlier same-competition results only.","This is a walk-forward historical simulation, not a record of predictions actually published at the time."]
