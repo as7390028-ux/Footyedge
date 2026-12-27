@@ -18,7 +18,7 @@ type MatchRow = {
   $updatedAt?: string;
 };
 
-const normalizeStatus = (value: unknown) => String(value ?? "").trim().toLowerCase().replace(/[\\s_-]+/g, "");
+const normalizeStatus = (value: unknown) => String(value ?? "").trim().toLowerCase().replace(/[\s_-]+/g, "");
 const LIVE_STATUSES = new Set(["live", "inplay", "1h", "2h", "ht", "halftime", "extratime", "penalties"]);
 const UPCOMING_STATUSES = new Set(["scheduled", "upcoming", "notstarted", "ns", "fixture", "timed", "tbd", "pending"]);
 const FINISHED_STATUSES = new Set(["finished", "played", "matchfinished", "fulltime", "ft", "completed", "aet", "afterextratime", "pen", "afterpenalties"]);
