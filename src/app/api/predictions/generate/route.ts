@@ -59,6 +59,32 @@ async function listAllMatches(
   return rows;
 }
 
+async function listAllTeamStats(
+  tablesDB: ReturnType<typeof getTablesDB>["tablesDB"],
+  databaseId: string,
+  tableId: string,
+  competitionKey: string
+): Promise<TeamMatchMetricRow[]> {
+  const rows: TeamMatchMetricRow[] = [];
+  let cursor: string | undefined;
+  while (true) {
+    const queries = [
+      Query.equal("season", ACTIVE_SEASON),
+      Query.equal("competitionKey", competitionKey),
+      Query.limit(PAGE_SIZE),
+      ...(cursor ? [Query.cursorAfter(cursor)] : [])
+    ];
+    const page = await tablesDB.listRows({ databaseId, tableId, queries });
+    const batch = (page.rows || []) as unknown as (TeamMatchMetricRow & { $id?: string })[];
+    rows.push(...batch);
+    if (batch.length < PAGE_SIZE) break;
+    const lastId = batch[batch.length - 1]?.$id;
+    if (!lastId || lastId === cursor) throw new Error("Team-stat pagination cursor did not advance.");
+    cursor = lastId;
+  }
+  return rows;
+}
+
 export async function POST(request: NextRequest) {
   const member = await getAuthenticatedMember();
   if (!member) return jsonError("Authentication and approved membership are required.", 401);
@@ -113,16 +139,9 @@ export async function POST(request: NextRequest) {
         !Number.isNaN(Date.parse(row.kickoffAt))
       );
 
-      const statsPage = await tablesDB.listRows({
-        databaseId,
-        tableId: teamStatsTableId,
-        queries: [
-          Query.equal("season", ACTIVE_SEASON),
-          Query.equal("competitionKey", competition.key),
-          Query.limit(5000)
-        ]
-      });
-      const statsRows = (statsPage.rows || []) as unknown as TeamMatchMetricRow[];
+      const statsRows = await listAllTeamStats(
+        tablesDB, databaseId, teamStatsTableId, competition.key
+      );
       const trainingMatches: CompletedMatch[] = attachTeamMatchXg(validRows.map(row => ({
         providerId: row.providerId,
         homeTeamId: row.homeTeamId,
