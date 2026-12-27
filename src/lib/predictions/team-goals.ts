@@ -112,13 +112,30 @@ export function predictMatchFromResults(
   const cutoff = Date.parse(fixture.kickoffAt);
   if (!Number.isFinite(cutoff)) return null;
 
-  const training = matches.filter(match =>
-    Number.isFinite(Date.parse(match.kickoffAt)) && Date.parse(match.kickoffAt) < cutoff &&
-    match.season === ACTIVE_SEASON &&
-    match.competitionKey === fixture.competitionKey &&
-    match.homeTeamId !== match.awayTeamId &&
-    isFinished(match)
-  );
+  const trainingByFixture = new Map<string, CompletedMatch>();
+  for (const match of matches) {
+    if (
+      !Number.isFinite(Date.parse(match.kickoffAt)) ||
+      Date.parse(match.kickoffAt) >= cutoff ||
+      match.season !== ACTIVE_SEASON ||
+      match.competitionKey !== fixture.competitionKey ||
+      !match.homeTeamId ||
+      !match.awayTeamId ||
+      match.homeTeamId === match.awayTeamId ||
+      !isFinished(match)
+    ) continue;
+    // A repeated provider fixture must contribute only once to team and
+    // league rates, even when a caller supplies duplicated history rows.
+    const key = [
+      match.competitionKey,
+      match.season,
+      match.kickoffAt,
+      match.homeTeamId,
+      match.awayTeamId
+    ].join("|");
+    if (!trainingByFixture.has(key)) trainingByFixture.set(key, match);
+  }
+  const training = [...trainingByFixture.values()];
   if (training.length < MINIMUM_VENUE_MATCHES * 2) return null;
 
   const teams = new Map<string, TeamRecord>();
