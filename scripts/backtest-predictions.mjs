@@ -31,7 +31,7 @@ async function main(){
  const [predRows,matchRows]=await Promise.all([allRows(predictionsTableId),allRows(matchesTableId)]);
  const matchMap=new Map();
  for(const m of matchRows) if(m.providerId&&m.season===ACTIVE_SEASON)matchMap.set(m.providerId,m);
- const evaluated:any[]=[]; let skipped=0;
+ const evaluated=[]; let skipped=0;
  for(const row of predRows){
   if(!row.matchId) {skipped++;continue;}
   const match=matchMap.get(row.matchId);
@@ -43,7 +43,7 @@ async function main(){
   const sum=p.homeWin+p.draw+p.awayWin;
   if(sum<=0){skipped++;continue;}
   const probs=[p.homeWin/sum,p.draw/sum,p.awayWin/sum];
-  const actual=(match.homeScore as number)>(match.awayScore as number)?0:(match.homeScore as number)===(match.awayScore as number)?1:2;
+  const actual=(match.homeScore)>(match.awayScore as number)?0:(match.homeScore as number)===(match.awayScore as number)?1:2;
   const predicted=probs.indexOf(Math.max(...probs));
   const brier=probs.reduce((total,v,i)=>total+(v-(i===actual?1:0))**2,0);
   const outcomeLogLoss=-Math.log(clamp(probs[actual]));
