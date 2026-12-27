@@ -58,6 +58,17 @@ function readMetricEntries(value: unknown): [string, string][] {
   } catch { return []; }
 }
 
+function readEventPeople(value: unknown): string {
+  if (typeof value !== "string") return "";
+  try {
+    const parsed = JSON.parse(value) as Record<string, unknown>;
+    const personName = (entry: unknown) => entry && typeof entry === "object" && "name" in entry
+      ? String((entry as { name?: unknown }).name || "") : "";
+    return [personName(parsed.player), personName(parsed.sub_in_player), personName(parsed.sub_out_player), personName(parsed.assist)]
+      .filter(Boolean).join(" · ");
+  } catch { return ""; }
+}
+
 type MatchRecord = { $id: string; providerId?: string; competitionKey?: string; competitionName: string; homeTeamId?: string; awayTeamId?: string; homeTeamName?: string; awayTeamName?: string; kickoffAt?: string; status?: string; homeScore?: number; awayScore?: number; };
 type MatchCentreDetails = { events: Record<string, unknown>[]; lineups: Record<string, unknown>[]; shots: Record<string, unknown>[]; teamStats: Record<string, unknown>[]; unavailable: string[]; };
 
@@ -408,7 +419,7 @@ export default function DashboardPage() {
                       <details><summary>View complete record</summary><pre>{JSON.stringify(row, null, 2)}</pre></details>
                     </article>)}</div> : section.key === "events" ? <div className="match-timeline">{rows.map((row,index) => <article className="match-timeline-event" key={String(row.$id || index)}>
                       <span className="match-event-minute">{String(row.minute ?? "—")}{row.extraMinute ? "+" + String(row.extraMinute) : ""}&apos;</span>
-                      <div><strong>{String(row.type || "Match event").replace(/_/g," ")}</strong><p>{String(row.playerId || row.relatedPlayerId || "")}</p><small>{row.teamId === selectedMatch?.homeTeamId ? (selectedMatch?.homeTeamName || "Home team") : row.teamId === selectedMatch?.awayTeamId ? (selectedMatch?.awayTeamName || "Away team") : String(row.teamId || "")}</small></div>
+                      <div><strong>{String(row.type || "Match event").replace(/_/g," ")}</strong><p>{readEventPeople(row.payload) || String(row.playerId || row.relatedPlayerId || "")}</p><small>{row.teamId === selectedMatch?.homeTeamId ? (selectedMatch?.homeTeamName || "Home team") : row.teamId === selectedMatch?.awayTeamId ? (selectedMatch?.awayTeamName || "Away team") : String(row.teamId || "")}</small></div>
                       {row.x !== undefined && row.y !== undefined && <span className="match-event-coordinates">{String(row.x)}, {String(row.y)}</span>}
                     </article>)}</div> : section.key === "shots" ? <div className="match-detail-records">{rows.map((row,index) => <article className="match-detail-entry" key={String(row.$id || index)}>
                       <strong>{String(row.playerName || row.playerId || "Shot " + (index + 1))}</strong>
