@@ -2,6 +2,12 @@ name: Footyedge shots coverage audit
 
 on:
   workflow_dispatch:
+    inputs:
+      confirm_shots_read_only_audit:
+        description: "Confirm Shots audit (uses Appwrite database read quota)"
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
