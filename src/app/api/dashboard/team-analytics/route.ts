@@ -183,9 +183,12 @@ export async function GET(request: NextRequest) {
       homeXgPerMatch: row.homeXgMatches ? Number((row.homeXg / row.homeXgMatches).toFixed(2)) : null,
       awayXgPerMatch: row.awayXgMatches ? Number((row.awayXg / row.awayXgMatches).toFixed(2)) : null
     })).sort((a,b) => b.goalsFor - a.goalsFor || b.played - a.played || a.teamName.localeCompare(b.teamName));
-    return NextResponse.json({ ok: true, season: ACTIVE_SEASON, competitionKey: requested || "all", completedMatches: completed.length, xgCoverageTeams: teams.filter(team => team.xgMatches > 0).length, teams });
+    return NextResponse.json({ ok: true, season: ACTIVE_SEASON, competitionKey: requested || "all", completedMatches: completed.length, xgCoverageTeams: teams.filter(team => team.xgMatches > 0).length, teams }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unable to calculate team analytics.";
-    return NextResponse.json({ ok: false, error: message }, { status: 500 });
+    console.error("Team analytics request failed.", error);
+    return NextResponse.json(
+      { ok: false, error: "Unable to calculate team analytics. Please try again." },
+      { status: 500, headers: { "Cache-Control": "private, no-store" } }
+    );
   }
 }
