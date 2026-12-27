@@ -109,7 +109,17 @@ export async function GET(request: NextRequest) {
 
     const limitValue = Number(request.nextUrl.searchParams.get("limit") || 50);
     const limit = Number.isFinite(limitValue) ? Math.min(100, Math.max(1, Math.floor(limitValue))) : 50;
-    return NextResponse.json({ ok: true, season: ACTIVE_SEASON, view: requestedView, total: matches.length, matches: matches.slice(0, limit) });
+    const offsetValue = Number(request.nextUrl.searchParams.get("offset") || 0);
+    const offset = Number.isFinite(offsetValue) ? Math.min(10000, Math.max(0, Math.floor(offsetValue))) : 0;
+    return NextResponse.json({
+      ok: true,
+      season: ACTIVE_SEASON,
+      view: requestedView,
+      total: matches.length,
+      offset,
+      limit,
+      matches: matches.slice(offset, offset + limit)
+    });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unable to load match records.";
     return NextResponse.json({ ok: false, error: message }, { status: 500 });
