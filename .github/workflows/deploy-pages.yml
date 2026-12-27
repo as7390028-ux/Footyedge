@@ -28,6 +28,8 @@ jobs:
           grep -q 'FOOTYEDGE' site/index.html
           grep -q 'No account or password required' site/index.html
       - uses: actions/configure-pages@v5
+        with:
+          enablement: true
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
