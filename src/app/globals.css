@@ -37,7 +37,7 @@ button{cursor:pointer}
 
 
 /* Live Appwrite dashboard summary */
-.stat-grid{grid-template-columns:repeat(5,minmax(0,1fr))}
+.stat-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
 .data-refresh-note{display:flex;align-items:center;gap:7px;margin:-3px 0 14px;color:#777;font-size:9px;line-height:1.6}
 .connection-dot{width:6px;height:6px;border-radius:50%;background:#bdbdbd;box-shadow:0 0 0 3px #bdbdbd22;flex:none}
 .activity-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:25px}
