@@ -48,43 +48,55 @@ export async function GET() {
 
   try {
     const { tablesDB, databaseId } = getTablesDB();
-    const orderedRows: PredictionRow[] = [];
-    let predictionCursor: string | undefined;
-    while (orderedRows.length < 10000) {
-      const page = await tablesDB.listRows({
-        databaseId,
-        tableId: predictionsTableId,
-        queries: [
-          Query.orderDesc("generatedAt"),
-          Query.limit(100),
-          ...(predictionCursor ? [Query.cursorAfter(predictionCursor)] : [])
-        ]
-      });
-      const pageRows = (page.rows || []) as unknown as PredictionRow[];
-      orderedRows.push(...pageRows);
-      if (pageRows.length < 100) break;
-      predictionCursor = pageRows[pageRows.length - 1]?.$id;
-      if (!predictionCursor) throw new Error("Prediction pagination stopped because the last row had no ID.");
-    }
-    const latestByMatch = new Map<string, PredictionRow>();
-    for (const row of orderedRows) {
-      if (row.matchId && !latestByMatch.has(row.matchId)) latestByMatch.set(row.matchId, row);
-    }
-    const predictionRows = [...latestByMatch.values()];
-    const matchIds = predictionRows.map(row => row.matchId).filter((id): id is string => typeof id === "string" && id.length > 0);
     const matchMap = new Map<string, MatchRow>();
-
-    for (let index = 0; index < matchIds.length; index += 100) {
-      const batchIds = matchIds.slice(index, index + 100);
+    let matchCursor: string | undefined;
+    while (true) {
       const matchPage = await tablesDB.listRows({
         databaseId,
         tableId: matchesTableId,
-        queries: [Query.equal("season", ACTIVE_SEASON), Query.equal("providerId", batchIds), Query.limit(100)]
+        queries: [
+          Query.equal("season", ACTIVE_SEASON),
+          Query.limit(100),
+          ...(matchCursor ? [Query.cursorAfter(matchCursor)] : [])
+        ]
       });
-      for (const match of (matchPage.rows || []) as unknown as MatchRow[]) {
-        if (match.providerId) matchMap.set(match.providerId, match);
+      const pageMatches = (matchPage.rows || []) as unknown as (MatchRow & { $id?: string })[];
+      for (const match of pageMatches) {
+        if (match.providerId && match.competitionKey) matchMap.set(match.providerId, match);
+      }
+      if (pageMatches.length < 100) break;
+      matchCursor = pageMatches[pageMatches.length - 1]?.$id;
+      if (!matchCursor) throw new Error("Match pagination stopped because the last row had no ID.");
+    }
+
+    const matchIds = [...matchMap.keys()];
+    const latestByMatch = new Map<string, PredictionRow>();
+    let scannedPredictionRows = 0;
+    for (let index = 0; index < matchIds.length; index += 100) {
+      const batchIds = matchIds.slice(index, index + 100);
+      let predictionCursor: string | undefined;
+      while (true) {
+        const page = await tablesDB.listRows({
+          databaseId,
+          tableId: predictionsTableId,
+          queries: [
+            Query.equal("matchId", batchIds),
+            Query.orderDesc("generatedAt"),
+            Query.limit(100),
+            ...(predictionCursor ? [Query.cursorAfter(predictionCursor)] : [])
+          ]
+        });
+        const pageRows = (page.rows || []) as unknown as PredictionRow[];
+        scannedPredictionRows += pageRows.length;
+        for (const row of pageRows) {
+          if (row.matchId && !latestByMatch.has(row.matchId)) latestByMatch.set(row.matchId, row);
+        }
+        if (pageRows.length < 100) break;
+        predictionCursor = pageRows[pageRows.length - 1]?.$id;
+        if (!predictionCursor) throw new Error("Prediction pagination stopped because the last row had no ID.");
       }
     }
+    const predictionRows = [...latestByMatch.values()];
 
     const teamIds = [...new Set([...matchMap.values()].flatMap(match => [match.homeTeamId, match.awayTeamId]).filter((id): id is string => typeof id === "string" && id.length > 0))];
     const teamNames = new Map<string, string>();
@@ -125,7 +137,7 @@ export async function GET() {
       };
     }).filter(row => row.competitionKey);
 
-    return NextResponse.json({ ok: true, season: ACTIVE_SEASON, total: predictions.length, scannedPredictionRows: orderedRows.length, predictions });
+    return NextResponse.json({ ok: true, season: ACTIVE_SEASON, total: predictions.length, scannedPredictionRows, predictions });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unable to load stored predictions.";
     return NextResponse.json({ ok: false, error: message }, { status: 500 });
