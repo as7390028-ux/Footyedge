@@ -71,6 +71,9 @@ interface PredictionView {
   generatedAt: string | null;
   competitionKey: string;
   kickoffAt: string | null;
+  status: string;
+  homeScore: number | null;
+  awayScore: number | null;
   homeTeamName: string;
   awayTeamName: string;
   probabilities: {
@@ -155,6 +158,8 @@ export default function DashboardPage() {
   } | null>(null);
   const [predictionError, setPredictionError] = useState<string | null>(null);
   const matchView = active === "Live centre" ? "live" : active === "Fixtures & results" ? fixtureMode : null;
+  const evaluatedPredictions = predictionRows.filter(row => ["finished", "full time", "ft", "completed", "aet", "after extra time", "pen", "penalties", "after penalties"].includes((row.status || "").toLowerCase().replace(/[\\s_-]+/g, " ")) && Number.isInteger(row.homeScore) && Number.isInteger(row.awayScore));
+  const correctOutcomePredictions = evaluatedPredictions.filter(row => { const p = row.probabilities; if (!p || p.homeWin === undefined || p.draw === undefined || p.awayWin === undefined) return false; const predicted = p.homeWin >= p.draw && p.homeWin >= p.awayWin ? "H" : p.draw >= p.awayWin ? "D" : "A"; const actual = (row.homeScore as number) > (row.awayScore as number) ? "H" : (row.homeScore as number) < (row.awayScore as number) ? "A" : "D"; return predicted === actual; });
 
   useEffect(() => {
     if (!matchView) return;
@@ -183,7 +188,7 @@ export default function DashboardPage() {
 
 
   useEffect(() => {
-    if (active !== "Predictions") return;
+    if (active !== "Predictions" && active !== "Prediction performance") return;
     let mounted = true;
     const loadPredictionRows = async () => {
       setPredictionRowsLoading(true);
@@ -367,7 +372,17 @@ export default function DashboardPage() {
                 <div className="forecast-probabilities"><span>Model {row.modelVersion}</span><span>Most likely {row.expectedGoals?.mostLikelyScore ? row.expectedGoals.mostLikelyScore.homeGoals + "–" + row.expectedGoals.mostLikelyScore.awayGoals : "—"}</span><span>Top scores {row.expectedGoals?.scorelines?.slice(0,3).map(score => score.homeGoals + "–" + score.awayGoals + " (" + (score.probability * 100).toFixed(1) + "%)").join(" · ") || "—"}</span></div>
                 <p className="prediction-note">Training xG matches: {row.featureSnapshot?.xgTrainingMatches ?? "—"} · Goals fallback: {row.featureSnapshot?.goalsFallbackMatches ?? "—"}</p>
               </article>)}</div>}
-            </section></> : active === "Team analytics" ? <section className="panel full-panel">
+            </section></> : active === "Prediction performance" ? <section className="panel full-panel">
+<div className="panel-header"><div><div className="panel-kicker">MODEL VALIDATION · 2026/27</div><h2>Prediction performance</h2><p>Only forecasts linked to completed matches with final scores are evaluated.</p></div><span className="count-pill">{evaluatedPredictions.length} EVALUATED</span></div>
+{predictionRowsLoading && <div className="empty-panel"><p className="empty-copy">Loading forecasts and final scores…</p></div>}
+{predictionRowsError && <div className="prediction-alert prediction-alert-error">{predictionRowsError}</div>}
+{!predictionRowsLoading && !predictionRowsError && <><div className="stat-grid">
+<article className="stat-card"><div className="stat-top"><span>EVALUATED FORECASTS</span><Activity size={16}/></div><div className="stat-value">{evaluatedPredictions.length}</div><div className="stat-foot"><span className="muted-status">Completed linked matches</span></div></article>
+<article className="stat-card"><div className="stat-top"><span>1X2 ACCURACY</span><Target size={16}/></div><div className="stat-value">{evaluatedPredictions.length ? (correctOutcomePredictions.length / evaluatedPredictions.length * 100).toFixed(1) + "%" : "—"}</div><div className="stat-foot"><span className="muted-status">{correctOutcomePredictions.length} correct highest-probability outcomes</span></div></article>
+<article className="stat-card"><div className="stat-top"><span>EXACT SCORE HITS</span><Gauge size={16}/></div><div className="stat-value">{evaluatedPredictions.length ? evaluatedPredictions.filter(row => row.expectedGoals?.mostLikelyScore?.homeGoals === row.homeScore && row.expectedGoals?.mostLikelyScore?.awayGoals === row.awayScore).length : "—"}</div><div className="stat-foot"><span className="muted-status">Exact predicted score hits</span></div></article>
+<article className="stat-card"><div className="stat-top"><span>NOT EVALUABLE</span><CalendarDays size={16}/></div><div className="stat-value">{predictionRows.length - evaluatedPredictions.length}</div><div className="stat-foot"><span className="muted-status">Upcoming or unlinked results</span></div></article>
+</div>{evaluatedPredictions.length === 0 && <EmptyPanel title="No completed forecasts to evaluate" detail="Performance appears after a stored forecast is linked to a completed match with a final score."/>}
+<p className="prediction-note">Accuracy uses the highest-probability 1X2 outcome. This descriptive metric is not a guarantee of future performance. The current API view contains up to 100 recent stored forecasts.</p>}</section> : active === "Team analytics" ? <section className="panel full-panel">
             <div className="panel-header"><div><div className="panel-kicker">2026/27 TEAM PERFORMANCE</div><h2>Team analytics</h2><p>Completed-match goals and available expected-goals data, with home and away splits.</p></div><span className="count-pill">{teamAnalytics.length} TEAMS</span></div>
             {teamAnalyticsLoading && <div className="empty-panel"><p className="empty-copy">Calculating team statistics…</p></div>}
             {teamAnalyticsError && <div className="prediction-alert prediction-alert-error">{teamAnalyticsError}</div>}
