@@ -131,6 +131,7 @@ export default function DashboardPage() {
   const [calculatorGoalsFor, setCalculatorGoalsFor] = useState("15");
   const [calculatorGoalsAgainst, setCalculatorGoalsAgainst] = useState("12");
   const [calculatorXg, setCalculatorXg] = useState("14.2");
+  const [calculatorTeamId, setCalculatorTeamId] = useState("");
 
   const [active, setActive] = useState("Overview");
   const [refreshVersion, setRefreshVersion] = useState(0);
@@ -256,7 +257,7 @@ export default function DashboardPage() {
   }, [active, selectedCompetitionKey, refreshVersion]);
 
   useEffect(() => {
-    if (active !== "Team analytics") return;
+    if (active !== "Team analytics" && active !== "Statistics calculator") return;
     let mounted = true;
     const loadTeamAnalytics = async () => {
       setTeamAnalyticsLoading(true);
@@ -418,7 +419,10 @@ export default function DashboardPage() {
             <label className="team-search-label">FILTER BY TEAM<input aria-label="Filter team analytics" type="search" value={teamSearch} onChange={event => setTeamSearch(event.target.value)} placeholder="Type a club name" className="team-search-input" /></label>{teamAnalytics.length > 0 && (filteredTeams.length > 0 ? <div className="standings-wrap"><table className="standings-table"><thead><tr><th>#</th><th>TEAM</th><th>P</th><th>GF</th><th>GA</th><th>HOME GF</th><th>AWAY GF</th><th>xG/Match</th><th>HOME xG</th><th>AWAY xG</th></tr></thead><tbody>{filteredTeams.map((team,index)=><tr key={team.teamId}><td>{index+1}</td><td><strong>{team.teamName}</strong></td><td>{team.played}</td><td>{team.goalsFor}</td><td>{team.goalsAgainst}</td><td>{team.homeGoalsFor}</td><td>{team.awayGoalsFor}</td><td>{team.xgPerMatch === null ? "—" : team.xgPerMatch.toFixed(2)}</td><td>{team.homeXgPerMatch === null ? "—" : team.homeXgPerMatch.toFixed(2)}</td><td>{team.awayXgPerMatch === null ? "—" : team.awayXgPerMatch.toFixed(2)}</td></tr>)}</tbody></table></div> : <EmptyPanel title="No matching teams" detail="Try another club name or clear the search field."/>)}
             <p className="data-note">xG values are shown only when matching full-match team statistics exist. A dash means data is unavailable, not zero.</p>
           </section> : active === "Statistics calculator" ? <section className="panel full-panel">
-            <div className="panel-header"><div><div className="panel-kicker">DESCRIPTIVE TEAM MODEL</div><h2>Football statistics calculator</h2><p>Enter a team’s completed-match totals to calculate its scoring and xG averages.</p></div><span className="count-pill">NO OUTCOME FORECASTS</span></div>
+            <div className="panel-header"><div><div className="panel-kicker">DESCRIPTIVE TEAM MODEL</div><h2>Football statistics calculator</h2><p>Load a team’s completed-match totals or enter your own figures to calculate descriptive scoring and xG averages.</p></div><span className="count-pill">NO OUTCOME FORECASTS</span></div>
+            <label className="calculator-field calculator-team-picker">LOAD REAL TEAM TOTALS<select className="team-search-input" value={calculatorTeamId} onChange={event => { const team = teamAnalytics.find(item => item.teamId === event.target.value); setCalculatorTeamId(event.target.value); if (team) { setCalculatorMatches(String(team.played)); setCalculatorGoalsFor(String(team.goalsFor)); setCalculatorGoalsAgainst(String(team.goalsAgainst)); setCalculatorXg(team.xgMatches > 0 ? String(team.xgTotal) : ""); } }}><option value="">Manual entry</option>{teamAnalytics.map(team => <option key={team.teamId} value={team.teamId}>{team.teamName}</option>)}</select></label>
+            {teamAnalyticsLoading && <p className="data-note" role="status">Loading team totals…</p>}
+            {teamAnalyticsError && <div className="status-alert status-alert-error" role="status">{teamAnalyticsError}</div>}
             <div className="calculator-grid">
               <label className="calculator-field">MATCHES PLAYED<input className="team-search-input" type="number" min="1" max="1000" step="1" inputMode="numeric" value={calculatorMatches} onChange={event => setCalculatorMatches(event.target.value)} /></label>
               <label className="calculator-field">GOALS SCORED<input className="team-search-input" type="number" min="0" max="10000" step="1" inputMode="decimal" value={calculatorGoalsFor} onChange={event => setCalculatorGoalsFor(event.target.value)} /></label>
