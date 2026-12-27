@@ -380,8 +380,14 @@ export default function DashboardPage() {
                 {([{key:"events",label:"MATCH EVENTS"},{key:"lineups",label:"STARTING LINEUPS & SUBSTITUTES"},{key:"shots",label:"SHOT DATA"},{key:"teamStats",label:"TEAM STATISTICS"}] as const).map(section => {
                   const rows = matchCentreDetails[section.key];
                   return <article className="panel match-detail-card" key={section.key}><div className="panel-header"><div><div className="panel-kicker">{section.label}</div><h2>{rows.length} RECORDS</h2></div></div>
-                    {rows.length === 0 ? <p className="prediction-note">No records returned for this match.</p> : <div className="match-detail-records">{rows.map((row,index) => <article className="match-detail-entry" key={String(row.$id || index)}>
-                      <strong>{String(row.playerName || row.type || row.providerShotId || row.teamId || "Record " + (index + 1))}</strong>
+                    {rows.length === 0 ? <p className="prediction-note">No records returned for this match.</p> : section.key === "lineups" ? <div className="lineup-team-groups">{[...new Set(rows.map(row => String(row.teamId || "")).filter(Boolean))].map(teamId => <div className="lineup-team-group" key={teamId}>
+                      <h3>{teamId === selectedMatch?.homeTeamId ? selectedMatch.homeTeamName : teamId === selectedMatch?.awayTeamId ? selectedMatch.awayTeamName : teamId}</h3>
+                      <div className="match-detail-records">{rows.filter(row => String(row.teamId || "") === teamId).map((row,index) => <article className="match-detail-entry lineup-player" key={String(row.$id || row.playerId || index)}>
+                        <strong>{String(row.playerName || row.playerId || "Player")}</strong>
+                        <div className="match-detail-fields"><span><b>{row.isStarting === true ? "STARTING XI" : "SUBSTITUTE"}</b></span>{row.shirtNumber !== undefined && <span><b>NO.</b> {String(row.shirtNumber)}</span>}{row.position && <span><b>POSITION</b> {String(row.position)}</span>}{row.formation && <span><b>FORMATION</b> {String(row.formation)}</span>}{row.lineupStatus && <span><b>STATUS</b> {String(row.lineupStatus)}</span>}</div>
+                      </article>)}</div>
+                    </div>)}</div> : <div className="match-detail-records">{rows.map((row,index) => <article className="match-detail-entry" key={String(row.$id || index)}>
+                      <strong>{String(row.playerName || row.type || (row.providerShotId ? "Shot " + row.providerShotId : "") || row.teamId || "Record " + (index + 1))}</strong>
                       <div className="match-detail-fields">{Object.entries(row).filter(([key,value]) => !["$id","season","competitionKey","matchId","payload"].includes(key) && value !== null && value !== undefined && typeof value !== "object").map(([key,value]) => <span key={key}><b>{key.replace(/([A-Z])/g," $1")}</b> {String(value)}</span>)}</div>
                       <details><summary>View complete record</summary><pre>{JSON.stringify(row, null, 2)}</pre></details>
                     </article>)}</div>}
