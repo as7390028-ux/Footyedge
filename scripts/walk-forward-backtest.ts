@@ -1,17 +1,19 @@
 import { Client, Query, TablesDB } from "node-appwrite";
 import { predictMatchFromResults, type CompletedMatch } from "../src/lib/predictions/team-goals";
-import { ACTIVE_SEASON, ALLOWED_COMPETITIONS } from "../src/lib/competitions";\nimport { attachTeamMatchXg, type TeamMatchMetricRow } from "../src/lib/predictions/team-match-xg";
+import { ACTIVE_SEASON, ALLOWED_COMPETITIONS } from "../src/lib/competitions";
+import { attachTeamMatchXg, type TeamMatchMetricRow } from "../src/lib/predictions/team-match-xg";
 
 type MatchRow = {
   $id: string; providerId?: string; competitionKey?: string; season?: string;
   homeTeamId?: string; awayTeamId?: string; kickoffAt?: string; status?: string;
-  homeScore?: number; awayScore?: number;
+  homeScore?: number; awayScore?: number; homeXg?: number | null; awayXg?: number | null;
 };
 const endpoint=process.env.APPWRITE_ENDPOINT||"https://sgp.cloud.appwrite.io/v1";
 const projectId=process.env.APPWRITE_PROJECT_ID||"6b24fef5000f5d237cd9";
 const databaseId=process.env.APPWRITE_DATABASE_ID;
 const apiKey=process.env.APPWRITE_API_KEY;
-const matchesTableId=process.env.APPWRITE_TABLE_MATCHES||"matches";\nconst teamStatsTableId=process.env.APPWRITE_TABLE_TEAM_MATCH_STATS||"team_match_stats";
+const matchesTableId=process.env.APPWRITE_TABLE_MATCHES||"matches";
+const teamStatsTableId=process.env.APPWRITE_TABLE_TEAM_MATCH_STATS||"team_match_stats";
 if(!databaseId||!apiKey) throw new Error("Missing APPWRITE_DATABASE_ID or APPWRITE_API_KEY.");
 const client=new Client().setEndpoint(endpoint).setProject(projectId).setKey(apiKey);
 const db=new TablesDB(client);
