@@ -16,8 +16,8 @@ type MatchRow = {
   awayScore?: number;
 };
 
-const MODEL_NAME = "footyedge-venue-poisson";
-const MODEL_VERSION = "0.1.0";
+const MODEL_NAME = "footyedge-xg-poisson";
+const MODEL_VERSION = "0.2.0";
 const PAGE_SIZE = 100;
 const UPCOMING_STATUSES = new Set(["scheduled", "upcoming", "not_started", "ns", "fixture", "timed", "tbd", "pending"]);
 
@@ -142,6 +142,7 @@ for (const competition of ALLOWED_COMPETITIONS) {
       homeScore: Number.isInteger(row.homeScore) ? row.homeScore as number : null,
       awayScore: Number.isInteger(row.awayScore) ? row.awayScore as number : null
     }));
+    const trainingMatches = attachTeamMatchXg(baseTrainingMatches, statRows);
 
     const fixtures = validRows
       .filter(row => UPCOMING_STATUSES.has((row.status || "").trim().toLowerCase().replace(/[\s-]+/g, "_")) &&
