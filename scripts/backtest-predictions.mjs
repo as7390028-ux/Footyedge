@@ -63,7 +63,7 @@ async function main(){
   return {range:`${Math.round(lower*100)}-${Math.min(100,Math.round(upper*100))}%`,count:group.length,meanConfidence:mean(group.map(x=>x.confidence)),accuracy:mean(group.map(x=>x.correct?1:0))};
  }).filter(x=>x.count>0);
  const versions=[...new Set(evaluated.map(x=>x.modelVersion))];
- const report={status:"success",mode:"read-only",season:ACTIVE_SEASON,predictionRowsRead:predRows.length,matchRowsRead:matchRows.length,evaluatedPredictions:evaluated.length,skippedNotEvaluable:skipped,modelVersions:versions,metrics:{
+ const report={status:"success",mode:"read-only",season:ACTIVE_SEASON,predictionRowsRead:predRows.length,matchRowsRead:matchRows.length,samplePredictionFields:Object.keys(predRows[0]||{}),samplePredictionValues:Object.fromEntries(Object.entries(predRows[0]||{}).filter(([k])=>/match|probab|goal|score|version|season/i.test(k)).map(([k,v])=>[k,typeof v==="string"?v.slice(0,180):v])),sampleMatchFields:Object.keys(matchRows[0]||{}),sampleMatchValues:Object.fromEntries(Object.entries(matchRows[0]||{}).filter(([k])=>/provider|status|season|score|kickoff/i.test(k)).map(([k,v])=>[k,v])),evaluatedPredictions:evaluated.length,skippedNotEvaluable:skipped,modelVersions:versions,metrics:{
   outcomeAccuracy:mean(evaluated.map(x=>x.correct?1:0)),
   multiclassBrierScore:mean(evaluated.map(x=>x.brier)),
   outcomeLogLoss:mean(evaluated.map(x=>x.logLoss)),
