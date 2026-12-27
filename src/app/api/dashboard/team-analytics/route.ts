@@ -6,6 +6,13 @@ import { getAuthenticatedMember, getTablesDB, resolveTableId } from "@/lib/appwr
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+function jsonError(message: string, status: number) {
+  return NextResponse.json(
+    { ok: false, error: message },
+    { status, headers: { "Cache-Control": "private, no-store" } }
+  );
+}
+
 type MatchRow = {
   $id: string; $updatedAt?: string; providerId?: string; season?: string; competitionKey?: string;
   homeTeamId?: string; awayTeamId?: string; homeScore?: number; awayScore?: number; status?: string;
@@ -55,16 +62,16 @@ function fullPeriod(value: unknown): boolean {
 
 export async function GET(request: NextRequest) {
   const member = await getAuthenticatedMember();
-  if (!member) return NextResponse.json({ ok: false, error: "Authentication and approved membership are required." }, { status: 401 });
+  if (!member) return jsonError("Authentication and approved membership are required.", 401);
 
   const requested = request.nextUrl.searchParams.get("competitionKey");
   if (requested && !ALLOWED_COMPETITIONS.some(item => item.key === requested)) {
-    return NextResponse.json({ ok: false, error: "Competition is outside the approved 2026/27 scope." }, { status: 400 });
+    return jsonError("Competition is outside the approved 2026/27 scope.", 400);
   }
   const matchesTableId = resolveTableId("matches");
   const statsTableId = resolveTableId("team_match_stats");
   const teamsTableId = resolveTableId("teams");
-  if (!matchesTableId || !statsTableId) return NextResponse.json({ ok: false, error: "Match and team statistics tables are not configured." }, { status: 500 });
+  if (!matchesTableId || !statsTableId) return jsonError("Match and team statistics tables are not configured.", 500);
 
   try {
     const { tablesDB, databaseId } = getTablesDB();
@@ -186,9 +193,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ ok: true, season: ACTIVE_SEASON, competitionKey: requested || "all", completedMatches: completed.length, xgCoverageTeams: teams.filter(team => team.xgMatches > 0).length, teams }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     console.error("Team analytics request failed.", error);
-    return NextResponse.json(
-      { ok: false, error: "Unable to calculate team analytics. Please try again." },
-      { status: 500, headers: { "Cache-Control": "private, no-store" } }
-    );
+    return jsonError("Unable to calculate team analytics. Please try again.", 500);
   }
 }
