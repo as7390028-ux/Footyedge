@@ -1,22 +1,18 @@
-# Football Lab
+# Footyedge
 
-A private, invitation-only football match prediction and results platform for the **2026/27 season**. The product focuses on upcoming fixtures, statistical match forecasts, live scores, completed results and prediction performance.
+A private football analytics platform for the **2026/27 season**. The product focuses on match information, team-level statistics, fixtures, live status, completed results and non-wagering statistical forecasts.
 
 ## Product modules
 
-- Match prediction dashboard
-- Upcoming fixtures and live scores
-- Completed match results
-- Competition standings
-- Team form and team-level statistics
-- Match centre: events, starting lineups, substitutes, formations, shot maps, xG/xGOT and team match statistics
-- Statistical forecasts: home/draw/away probabilities, expected goals, predicted scores and goal-count probabilities
-- Prediction performance: accuracy, calibration, coverage and historical validation
-- Data quality, source freshness and ingestion monitoring
-- Private settings and access management
-- Match report exports: PDF, XLSX and CSV
+- Overview dashboard with data-quality and freshness indicators
+- Live centre, upcoming fixtures and completed results
+- Competition standings and team-level analytics
+- Match centre: events, lineups, shots and team statistics
+- Statistical forecasts: 1X2 probabilities, expected goals and most-likely score
+- Forecast performance and validation indicators
+- CSV/XLSX/PDF match report exports
 
-This is a statistical football information platform. Forecasts are estimates, not guarantees or wagering recommendations. Never fabricate match scores, predictions, model outputs or provider availability. Modules must show an explicit unavailable/empty state until verified data exists.
+Forecasts are statistical estimates, not guarantees. Do not present them as wagering recommendations. Never fabricate match scores, model outputs, provider availability or data freshness. Show explicit unavailable/empty states when source data is missing.
 
 ## Explicitly out of scope
 
@@ -24,9 +20,8 @@ This is a statistical football information platform. Forecasts are estimates, no
 - Player comparison or player intelligence dashboards
 - Player profiles and standalone player statistics pages
 - Player performance, physical and heatmap analytics
-- Player-statistics API enrichment endpoints
 
-**Lineups are retained as match information.** Starting XI, substitutes, shirt numbers, positions and formations remain available in Match Centre. Player IDs remain only as match attribution fields. Lineup display names are stored directly on lineup rows when PitchAPI supplies them.
+**Lineups are retained as match information.** Starting XI, substitutes, shirt numbers, positions and formations remain available in Match Centre. Player IDs may remain only as match attribution fields.
 
 ## Production data allowlist
 
@@ -44,53 +39,42 @@ Only the **2026/27 season** and these 11 competitions may be imported, queried, 
 10. Netherlands Eredivisie
 11. Saudi Pro League
 
-No other leagues or seasons may enter production. Historical data, if separately approved for internal model research, must be isolated from production and never represented as 2026/27 data. Provider season identifiers and season boundaries must be verified per competition; do not assume a single date convention for every league.
+Historical data, if separately approved for internal model research, must be isolated from production and never represented as 2026/27 data. Provider season identifiers and season boundaries must be verified per competition.
 
 ## Access and security
 
-- Entire website is private, not just the admin area.
+- The whole website is intended to be private, not just an admin area.
 - No public registration or self-service sign-up.
-- Only owner-invited accounts with approved roles can access private routes.
-- Roles: Owner, Administrator, Analyst, Viewer.
+- Only owner-invited accounts with approved roles should access private routes.
 - Authorization must be enforced server-side on every protected page and API.
 - Appwrite TablesDB permissions must deny public access.
-- Use server-only API keys; never expose secrets in client bundles.
-- Include session protection, rate limiting, audit trails and account revocation.
+- Keep API keys server-only; never expose secrets in client bundles.
 - Fail closed when authentication or authorization configuration is missing.
 
 ## Technology
 
 - Next.js App Router, React and TypeScript
-- Tailwind CSS and Lucide icons
 - Appwrite Authentication and SSR sessions
 - Appwrite TablesDB for structured football data
-- Appwrite Storage for generated reports
 - PitchAPI as the football data provider
-
-## Data engineering requirements
-
-- Validate competition and season allowlists immediately before every database write and every production read.
-- Preserve provider IDs, raw source payloads, source timestamps and import provenance.
-- Keep provider-supplied metrics distinct from independently calculated metrics.
-- Track unavailable fields rather than filling them with guessed values.
-- Support pagination, incremental sync, idempotent upserts, caching, bounded concurrency, retry/backoff and request-budget logging.
-- Respect provider rate limits and Retry-After headers.
-- Avoid repeated per-match requests when cached or bulk resources can be reused.
-- Keep the lineup endpoint enabled; do not enable player-statistics, player-halves, advanced-player or player-heatmap enrichment.
 
 ## Local setup
 
 1. Use Node.js 22 or newer.
 2. Copy `.env.example` to `.env.local`.
 3. Configure the Appwrite endpoint, project ID and server-only API key.
-4. Create the TablesDB database and tables using the current setup guide.
-5. Configure PitchAPI credentials as server-side environment variables or GitHub Actions secrets.
+4. Configure the TablesDB database and tables using the current setup guides in `docs/`.
+5. Configure PitchAPI credentials as server-side environment variables.
 6. Run `npm install`.
 7. Run `npm run dev`.
 
-## Current implementation status
+## Validation
 
-The current branch contains a prediction-focused dashboard shell and an invitation-only route gate. The dashboard intentionally shows **not connected / no verified data** states. Appwrite project setup, role provisioning, PitchAPI season mapping, production ingestion, prediction model validation, export generation and full module implementations still require integration and verification. A committed file or a green-looking UI is not proof that live data or backend services are connected.
+GitHub Actions validates operational script syntax, payload normalizer tests, lint, TypeScript and a production Next.js build on pushes to `main`. A green CI run confirms those checks; it does **not** prove that production Appwrite credentials, data permissions, provider connectivity or deployment are configured correctly.
+
+## Deployment
+
+The repository is configured for development on `main`. Appwrite Sites is the documented hosting target for the Next.js SSR application. Follow [Appwrite Sites deployment instructions](docs/APPWRITE_SITES_DEPLOYMENT.md). Do not treat the repository homepage field as proof of a healthy production deployment.
 
 ## Branch policy
 
