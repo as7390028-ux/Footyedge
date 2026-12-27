@@ -208,7 +208,8 @@ async function main() {
     xgTrainingMatchesUsed: evaluated.reduce((sum, row) => sum + row.xgTrainingMatches, 0),
     goalsFallbackMatchesUsed: evaluated.reduce((sum, row) => sum + row.goalsFallbackMatches, 0),
     metrics: {
-      outcomeAccuracy: mean(evaluated.map(row => Number(row.actual === row.predicted))),\n      historicalMajorityBaselineAccuracy: mean(evaluated.map(row => Number(row.actual === row.baselinePredicted))),
+      outcomeAccuracy: mean(evaluated.map(row => Number(row.actual === row.predicted))),
+      historicalMajorityBaselineAccuracy: mean(evaluated.map(row => Number(row.actual === row.baselinePredicted))),
       multiclassBrierScore: mean(evaluated.map(row => row.brier)),
       outcomeLogLoss: mean(evaluated.map(row => row.logLoss)),
       bttsBrierScore: mean(evaluated.map(row => row.bttsBrier)),
