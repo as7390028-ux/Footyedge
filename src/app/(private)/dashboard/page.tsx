@@ -201,10 +201,7 @@ export default function DashboardPage() {
 
 
   useEffect(() => {
-    if (active !== "Match centre" || !selectedMatchId || !selectedMatch?.competitionKey) {
-      setMatchCentreDetails(null);
-      return;
-    }
+    if (active !== "Match centre" || !selectedMatchId || !selectedMatch?.competitionKey) return;
     let mounted = true;
     const loadDetails = async () => {
       setMatchCentreLoading(true);
