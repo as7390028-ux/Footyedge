@@ -88,7 +88,7 @@ export async function GET(request: NextRequest) {
     matches.push(...uniqueMatches.values());
     const now = Date.now();
     const filteredMatches = matches.filter(match => {
-      const status = (match.status || "").trim().toLowerCase().replace(/[\\s_-]+/g, "");
+      const status = (match.status || "").trim().toLowerCase().replace(/[\s_-]+/g, "");
       const kickoff = Date.parse(match.kickoffAt || "");
       if (requestedView === "live") return LIVE.has(status);
       if (requestedView === "upcoming") return UPCOMING.has(status) && Number.isFinite(kickoff) && kickoff > now;
@@ -141,9 +141,12 @@ export async function GET(request: NextRequest) {
       offset,
       limit,
       matches: pageMatches
-    });
+    }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unable to load match records.";
-    return NextResponse.json({ ok: false, error: message }, { status: 500 });
+    console.error("Dashboard matches request failed.", error);
+    return NextResponse.json(
+      { ok: false, error: "Unable to load match records. Please try again." },
+      { status: 500, headers: { "Cache-Control": "private, no-store" } }
+    );
   }
 }
