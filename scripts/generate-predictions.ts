@@ -1,6 +1,6 @@
 import { Client, ID, Query, TablesDB } from "node-appwrite";
 import { predictMatchFromResults, type CompletedMatch } from "../src/lib/predictions/team-goals";
-import { ALLOWED_COMPETITIONS, ACTIVE_SEASON, isQuarantinedMatchId } from "../src/lib/competitions";
+import { ALLOWED_COMPETITIONS, ACTIVE_SEASON, isQuarantinedMatchId } from "../src/lib/competitions";\nimport { attachTeamMatchXg, type TeamMatchMetricRow } from "../src/lib/predictions/team-match-xg";
 
 type MatchRow = {
   $id: string;
@@ -25,7 +25,7 @@ const projectId = process.env.APPWRITE_PROJECT_ID || "6b24fef5000f5d237cd9";
 const databaseId = process.env.APPWRITE_DATABASE_ID;
 const apiKey = process.env.APPWRITE_API_KEY;
 const matchesTableId = process.env.APPWRITE_TABLE_MATCHES || "matches";
-const predictionsTableId = process.env.APPWRITE_TABLE_PREDICTIONS || "prediction_runs";
+const predictionsTableId = process.env.APPWRITE_TABLE_PREDICTIONS || "prediction_runs";\nconst teamStatsTableId = process.env.APPWRITE_TABLE_TEAM_MATCH_STATS || "team_match_stats";
 const confirmWrite = process.env.CONFIRM_PREDICTION_WRITE === "true";
 
 if (!databaseId || !apiKey) {
@@ -52,6 +52,27 @@ async function listCompetitionMatches(competitionKey: string): Promise<MatchRow[
     if (batch.length < PAGE_SIZE) break;
     const lastId = batch[batch.length - 1]?.$id;
     if (!lastId || lastId === cursor) throw new Error("Match pagination cursor did not advance.");
+    cursor = lastId;
+  }
+  return rows;
+}
+
+async function listCompetitionTeamStats(competitionKey: string): Promise<TeamMatchMetricRow[]> {
+  const rows: TeamMatchMetricRow[] = [];
+  let cursor: string | undefined;
+  while (true) {
+    const queries = [
+      Query.equal("season", ACTIVE_SEASON),
+      Query.equal("competitionKey", competitionKey),
+      Query.limit(PAGE_SIZE),
+      ...(cursor ? [Query.cursorAfter(cursor)] : [])
+    ];
+    const page = await tablesDB.listRows({ databaseId: requiredDatabaseId, tableId: teamStatsTableId, queries });
+    const batch = (page.rows || []) as unknown as TeamMatchMetricRow[];
+    rows.push(...batch);
+    if (batch.length < PAGE_SIZE) break;
+    const lastId = (batch[batch.length - 1] as TeamMatchMetricRow & { $id?: string })?.$id;
+    if (!lastId || lastId === cursor) throw new Error("Team-stat pagination cursor did not advance.");
     cursor = lastId;
   }
   return rows;
@@ -109,7 +130,7 @@ for (const competition of ALLOWED_COMPETITIONS) {
     );
 
     summary.validMatches += validRows.length;
-    const trainingMatches: CompletedMatch[] = validRows.map(row => ({
+    const baseTrainingMatches: CompletedMatch[] = validRows.map(row => ({
       competitionKey: competition.key,
       season: row.season || "",
       kickoffAt: row.kickoffAt || "",
@@ -174,7 +195,7 @@ for (const competition of ALLOWED_COMPETITIONS) {
             }),
             featureSnapshot: JSON.stringify(prediction.featureSnapshot),
             generatedAt: new Date().toISOString(),
-            methodology: "Venue-split team goals with independent Poisson score model"
+            methodology: "Venue-split team xG/xGA with goals fallback and independent Poisson score model"
           }
         });
         summary.created += 1;
