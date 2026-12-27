@@ -162,6 +162,7 @@ const hashId = value => createHash("sha256").update(String(value)).digest("hex")
 const sleep = ms => new Promise(resolve => setTimeout(resolve,ms));
 const normalize = value => String(value ?? "").normalize("NFKD")
   .replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+const isFinishedStatus = value => ["finished", "match finished", "played", "ft", "full time", "after extra time", "after penalties"].includes(normalize(value));
 let runRequests = 0, inserted = 0, updated = 0, skipped = 0, errors = 0;
 let ledgerRowId = "";
 let ledger = null;
