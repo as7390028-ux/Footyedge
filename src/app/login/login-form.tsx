@@ -31,8 +31,8 @@ export function LoginForm() {
             <span className="text-lg font-black">FL</span>
           </div>
           <div>
-            <p className="text-sm font-semibold tracking-[0.2em]">FOOTBALL LAB</p>
-            <p className="mt-1 text-xs text-neutral-500">FOOTBALL INTELLIGENCE</p>
+            <p className="text-sm font-semibold tracking-[0.2em]">FOOTYEDGE</p>
+            <p className="mt-1 text-xs text-neutral-500">MATCH INTELLIGENCE</p>
           </div>
         </div>
         <div className="rounded-2xl border border-white/10 bg-[#121212] p-7 shadow-2xl">
@@ -40,8 +40,8 @@ export function LoginForm() {
             <LockKeyhole size={21} />
           </div>
           <p className="mb-2 text-xs font-semibold tracking-[0.18em] text-neutral-500">INVITATION ONLY</p>
-          <h1 className="text-2xl font-semibold tracking-tight">Private access</h1>
-          <p className="mt-3 text-sm leading-6 text-neutral-400">Sign in with an account invited by the Football Lab owner.</p>
+          <h1 className="text-2xl font-semibold tracking-tight">Welcome back</h1>
+          <p className="mt-3 text-sm leading-6 text-neutral-400">Sign in to your private football analytics workspace.</p>
           <form onSubmit={submit} className="mt-7 space-y-4">
             <label className="block text-xs text-neutral-400">
               Email address
@@ -58,7 +58,7 @@ export function LoginForm() {
           </form>
           <div className="mt-6 flex items-start gap-3 rounded-xl border border-white/10 bg-white/[0.03] p-4">
             <ShieldCheck className="mt-0.5 shrink-0 text-neutral-300" size={18} />
-            <p className="text-xs leading-5 text-neutral-400">There is no public registration. Only approved invited accounts can access the platform.</p>
+            <p className="text-xs leading-5 text-neutral-400">There is no public registration. Access is limited to accounts approved by the workspace owner.</p>
           </div>
         </div>
         <p className="mt-6 text-center text-[11px] tracking-wide text-neutral-600">2026/27 SEASON · PRIVATE WORKSPACE</p>
