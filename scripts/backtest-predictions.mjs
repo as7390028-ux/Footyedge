@@ -80,7 +80,7 @@ async function main(){
    "# Footyedge historical prediction evaluation","",
    `- Season: ${ACTIVE_SEASON}`,`- Predictions evaluated: ${evaluated.length}`,`- Not yet evaluable / skipped: ${skipped}`,"",
    "| Metric | Result |","|---|---:|",
-   ...Object.entries(report.metrics).map(([k,v])=>`| ${k} | ${v===null?"N/A":(v*100).toFixed(2)+"%"} |`),
+   ...Object.entries(report.metrics).map(([k,v])=>{ const percentage=k.includes("Accuracy"); return `| ${k} | ${v===null?"N/A":percentage?(v*100).toFixed(2)+"%":v.toFixed(4)} |`; }),
    "","## Confidence calibration","",
    "| Confidence range | Samples | Mean confidence | Actual accuracy |","|---|---:|---:|---:|",
    ...bins.map(b=>`| ${b.range} | ${b.count} | ${b.meanConfidence===null?"N/A":(b.meanConfidence*100).toFixed(1)+"%"} | ${b.accuracy===null?"N/A":(b.accuracy*100).toFixed(1)+"%"} |`)
