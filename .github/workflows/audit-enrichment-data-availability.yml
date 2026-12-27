@@ -1,15 +1,10 @@
 name: Footyedge enrichment data availability audit
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "scripts/audit-enrichment-data-availability.mjs"
-      - ".github/workflows/audit-enrichment-data-availability.yml"
   workflow_dispatch:
     inputs:
       confirm_read_only_audit:
-        description: "Confirm read-only enrichment data audit"
+        description: "Confirm Appwrite read-only audit (uses database read quota)"
         required: true
         type: boolean
         default: false
