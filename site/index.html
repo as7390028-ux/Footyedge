@@ -56,10 +56,10 @@ const cache={matches:null,teams:null};
 const norm=s=>String(s||"").trim().toLowerCase().replace(/[\\s_-]+/g,"");
 const finished=new Set(["finished","played","matchfinished","ft","fulltime","completed","aet","afterextratime","pen","afterpenalties"]);
 const upcoming=new Set(["scheduled","upcoming","notstarted","ns","fixture","timed","tbd","pending"]);
-async function readTable(tableId,competitionKey){
+async function readTable(tableId,competitionKey,filterSeason=true){
  let rows=[],cursor;
  for(let pageNo=0;pageNo<40;pageNo++){
-  const queries=[Query.equal("season",APPWRITE.season),...(competitionKey?[Query.equal("competitionKey",competitionKey)]:[]),Query.limit(100),...(cursor?[Query.cursorAfter(cursor)]:[])];
+  const queries=[...(filterSeason?[Query.equal("season",APPWRITE.season)]:[]),...(competitionKey?[Query.equal("competitionKey",competitionKey)]:[]),Query.limit(100),...(cursor?[Query.cursorAfter(cursor)]:[])];
   const page=await db.listRows({databaseId:APPWRITE.databaseId,tableId,queries});
   const batch=page.rows||[];rows.push(...batch);
   if(batch.length<100)break;
@@ -70,7 +70,7 @@ async function readTable(tableId,competitionKey){
 async function load(){
  const [matchGroups,teams]=await Promise.all([
   Promise.all(competitions.map(async ([key,name])=>({key,name,rows:await readTable("matches",key)}))),
-  readTable("teams")
+  readTable("teams",null,false)
  ]);
  const byId=new Map();
  for(const t of teams)if(t.providerId)byId.set(String(t.providerId),t.shortName||t.name||String(t.providerId));
@@ -98,7 +98,7 @@ function renderAll(){
  const allDone=cache.matches.filter(m=>finished.has(norm(m.status))&&Number.isInteger(m.homeScore)&&Number.isInteger(m.awayScore));
  document.querySelector("#overview .grid .card:nth-child(4) .value").textContent=String(allDone.length);
  document.querySelector("#overview .grid .card:nth-child(4) .hint").textContent="Completed matches loaded from Appwrite";
- document.querySelector("#overview .columns .panel:first-child .empty").textContent="Connected to the Footyedge Appwrite database. Match records are loaded directly with public read-only access.";
+ document.querySelector("#overview .columns .panel:first-child .empty").textContent="Connected to the Footyedge Appwrite database. Match records are loaded directly with public read-only access. Last refreshed: "+new Date().toLocaleTimeString()+". Automatic refresh every 10 minutes.";
 }
 function renderSection(id){
  const key=document.getElementById(id).value,rows=cache.matches.filter(m=>m.competitionKey===key);
@@ -117,9 +117,11 @@ function renderSection(id){
   else document.getElementById("team-data").innerHTML='<p class="sub">'+done.length+' completed matches used · goals only, no forecasts</p>'+(sorted.length?table(["TEAM","P","GF","GA","HOME GF","HOME GA","AWAY GF","AWAY GA","GF/M"],sorted.map(t=>'<tr><td>'+esc(t.name)+'</td><td>'+t.p+'</td><td>'+t.gf+'</td><td>'+t.ga+'</td><td>'+t.hgf+'</td><td>'+t.hga+'</td><td>'+t.agf+'</td><td>'+t.aga+'</td><td>'+(t.p?(t.gf/t.p).toFixed(2):"—")+'</td></tr>').join("")):'<div class="empty">No completed match data available.</div>');
  }
 }
-load().catch(error=>{
+function showLoadError(error){
  console.error("Public Appwrite data load failed",error);
  for(const selector of ["#fixtures .panel","#competitions .panel","#teams .panel"])document.querySelector(selector).innerHTML='<div class="empty">Unable to read the Appwrite database. Check that public read permission is enabled for the required tables and that the website hostname is registered as an Appwrite Web platform. No API key is used by this site.<br><br>'+esc(error?.message||"Connection error")+'</div>';
-});
+}
+load().catch(showLoadError);
+setInterval(()=>load().catch(showLoadError),600000);
 </script>
 </body></html>
