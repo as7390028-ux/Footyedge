@@ -8,6 +8,7 @@ export const dynamic = "force-dynamic";
 
 type MatchRow = {
   $id: string;
+  $updatedAt?: string;
   providerId?: string;
   season?: string;
   competitionKey?: string;
@@ -75,6 +76,21 @@ export async function GET(request: NextRequest) {
         if (!cursor) throw new Error("Match pagination stopped because the last row had no ID.");
       }
     }
+
+    const uniqueMatches = new Map<string, (typeof matches)[number]>();
+    for (const match of matches) {
+      const key = match.providerId || match.$id;
+      const previous = uniqueMatches.get(key);
+      const updatedAt = Date.parse(match.$updatedAt || "");
+      const previousUpdatedAt = Date.parse(previous?.$updatedAt || "");
+      if (!previous ||
+          (Number.isFinite(updatedAt) && (!Number.isFinite(previousUpdatedAt) || updatedAt > previousUpdatedAt)) ||
+          (updatedAt === previousUpdatedAt && match.$id.localeCompare(previous.$id) > 0)) {
+        uniqueMatches.set(key, match);
+      }
+    }
+    matches.length = 0;
+    matches.push(...uniqueMatches.values());
 
     matches.sort((a, b) => {
       const aTime = Date.parse(a.kickoffAt || "");
