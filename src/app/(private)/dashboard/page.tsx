@@ -104,6 +104,8 @@ export default function DashboardPage() {
   const [matchRecords, setMatchRecords] = useState<MatchRecord[]>([]);
   const [matchLoading, setMatchLoading] = useState(false);
   const [matchError, setMatchError] = useState<string | null>(null);
+  const [matchPage, setMatchPage] = useState(0);
+  const [matchTotal, setMatchTotal] = useState(0);
   const [selectedMatchId, setSelectedMatchId] = useState("");
   const [matchCentreDetails, setMatchCentreDetails] = useState<MatchCentreDetails | null>(null);
   const [matchCentreLoading, setMatchCentreLoading] = useState(false);
@@ -178,7 +180,7 @@ export default function DashboardPage() {
       setMatchError(null);
       try {
         const selectedKey = selectedCompetitionKey;
-        const params = new URLSearchParams({ view: matchView, limit: "100" });
+        const params = new URLSearchParams({ view: matchView, limit: "100", offset: String(matchPage * 100) });
         if (selectedKey) params.set("competitionKey", selectedKey);
         const response = await fetch("/api/dashboard/matches?" + params.toString(), { credentials: "same-origin", cache: "no-store" });
         const payload = await response.json();
@@ -186,6 +188,7 @@ export default function DashboardPage() {
         if (mounted) {
           const nextMatches = Array.isArray(payload.matches) ? payload.matches as MatchRecord[] : [];
           setMatchRecords(nextMatches);
+          setMatchTotal(Number(payload.total) || 0);
           setSelectedMatchId(current => current && nextMatches.some(match => (match.providerId || match.$id) === current) ? current : (nextMatches[0]?.providerId || nextMatches[0]?.$id || ""));
         }
       } catch (error) {
@@ -197,7 +200,7 @@ export default function DashboardPage() {
     void loadMatches();
     const refreshInterval = setInterval(() => { void loadMatches(); }, 10 * 60 * 1000);
     return () => { mounted = false; clearInterval(refreshInterval); };
-  }, [active, selectedCompetitionKey, fixtureMode, matchView]);
+  }, [active, selectedCompetitionKey, fixtureMode, matchView, matchPage]);
 
 
   useEffect(() => {
@@ -372,6 +375,10 @@ export default function DashboardPage() {
               <div className="match-teams"><strong>{match.homeTeamName || match.homeTeamId || "Home team"}</strong><span className="match-score">{Number.isInteger(match.homeScore) ? match.homeScore : "—"} : {Number.isInteger(match.awayScore) ? match.awayScore : "—"}</span><strong>{match.awayTeamName || match.awayTeamId || "Away team"}</strong></div>
               <div className="match-status">{(match.status || "Status unavailable").replace(/_/g, " ").toUpperCase()}</div>
             </div>)}</div>}
+            {matchTotal > 100 && <div className="match-pagination">
+              <span>Showing {matchPage * 100 + 1}–{Math.min((matchPage + 1) * 100, matchTotal)} of {matchTotal.toLocaleString()} matches</span>
+              <div><button type="button" disabled={matchPage === 0 || matchLoading} onClick={() => setMatchPage(page => Math.max(0, page - 1))}>Previous</button><span>Page {matchPage + 1} / {Math.ceil(matchTotal / 100)}</span><button type="button" disabled={(matchPage + 1) * 100 >= matchTotal || matchLoading} onClick={() => setMatchPage(page => page + 1)}>Next</button></div>
+            </div>}
             {active === "Match centre" && <section className="panel match-detail-panel">
               <div className="panel-header"><div><div className="panel-kicker">SELECTED MATCH</div><h2>{selectedMatch ? selectedMatch.homeTeamName + " vs " + selectedMatch.awayTeamName : "Choose a match"}</h2><p>{selectedMatch ? selectedMatch.competitionName + " · " + (selectedMatch.kickoffAt ? new Date(selectedMatch.kickoffAt).toLocaleString() : "Kickoff unavailable") : "Select a match above to inspect its match data."}</p></div><span className="count-pill">{selectedMatch?.status || "NO MATCH"}</span></div>
               {matchCentreLoading && <div className="empty-panel"><p className="empty-copy">Loading events, lineups, shots and team statistics…</p></div>}
