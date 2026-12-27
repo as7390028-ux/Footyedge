@@ -1,0 +1,40 @@
+name: Footyedge shots coverage audit
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/audit-shots-coverage.mjs"
+      - ".github/workflows/audit-shots-coverage.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: footyedge-shots-coverage-audit
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Appwrite SDK
+        run: npm install --no-save node-appwrite@^26.0.0
+      - name: Validate audit script
+        run: node --check scripts/audit-shots-coverage.mjs
+      - name: Audit Shots table (read-only)
+        env:
+          APPWRITE_ENDPOINT: ${{ vars.APPWRITE_ENDPOINT }}
+          APPWRITE_PROJECT_ID: ${{ vars.APPWRITE_PROJECT_ID }}
+          APPWRITE_DATABASE_ID: ${{ vars.APPWRITE_DATABASE_ID }}
+          APPWRITE_TABLE_SHOTS: ${{ vars.APPWRITE_TABLE_SHOTS }}
+          APPWRITE_API_KEY: ${{ secrets.APPWRITE_API_KEY }}
+        run: node scripts/audit-shots-coverage.mjs
