@@ -89,7 +89,10 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ t
       databaseId, tableId: target.tableId, rowId: target.rowId, data: parsed.data
     });
     auditData("update", target.table, row.$id, member);
-    return NextResponse.json({ ok: true, row });
+    return NextResponse.json(
+      { ok: true, row },
+      { headers: { "Cache-Control": "private, no-store" } }
+    );
   } catch (error) {
     console.error("Data record update request failed.", error);
     return jsonError("Unable to update the record. Check the submitted data and try again.", 400);
