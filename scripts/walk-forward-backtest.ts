@@ -83,7 +83,7 @@ async function main(){
  }).filter(r=>r.evaluated>0);
  const report={
   status:"success",mode:"read-only-walk-forward",season:ACTIVE_SEASON,model:"venue-split-goals-v1",
-  finishedMatchesAvailable:matches.length,evaluatedPredictions:evaluated.length,skippedInsufficientHistory:insufficient,
+  rowsRead:all.length,rowsByCompetition,statusCounts,sampleRows:all.slice(0,6).map(m=>({providerId:m.providerId,competitionKey:m.competitionKey,season:m.season,status:m.status,kickoffAt:m.kickoffAt,homeScore:m.homeScore,awayScore:m.awayScore})),finishedMatchesAvailable:matches.length,evaluatedPredictions:evaluated.length,skippedInsufficientHistory:insufficient,
   metrics:{
    outcomeAccuracy:mean(evaluated.map(r=>r.actual===r.predicted)),
    multiclassBrierScore:mean(evaluated.map(r=>r.brier)),
