@@ -43,11 +43,11 @@ export async function GET(request: NextRequest) {
 
   try {
     const { tablesDB, databaseId } = getTablesDB();
-    const standings = new Map<string, { teamId: string; teamName: string; played: number; won: number; drawn: number; lost: number; goalsFor: number; goalsAgainst: number; points: number }>();
+    const standings = new Map<string, { teamId: string; teamName: string; played: number; won: number; drawn: number; lost: number; goalsFor: number; goalsAgainst: number; homeGoalsFor: number; homeGoalsAgainst: number; awayGoalsFor: number; awayGoalsAgainst: number; points: number }>();
     const ensure = (teamId: string) => {
       let row = standings.get(teamId);
       if (!row) {
-        row = { teamId, teamName: teamId, played: 0, won: 0, drawn: 0, lost: 0, goalsFor: 0, goalsAgainst: 0, points: 0 };
+        row = { teamId, teamName: teamId, played: 0, won: 0, drawn: 0, lost: 0, goalsFor: 0, goalsAgainst: 0, homeGoalsFor: 0, homeGoalsAgainst: 0, awayGoalsFor: 0, awayGoalsAgainst: 0, points: 0 };
         standings.set(teamId, row);
       }
       return row;
@@ -95,7 +95,9 @@ export async function GET(request: NextRequest) {
       const away = ensure(match.awayTeamId);
       home.played++; away.played++;
       home.goalsFor += match.homeScore as number; home.goalsAgainst += match.awayScore as number;
+      home.homeGoalsFor += match.homeScore as number; home.homeGoalsAgainst += match.awayScore as number;
       away.goalsFor += match.awayScore as number; away.goalsAgainst += match.homeScore as number;
+      away.awayGoalsFor += match.awayScore as number; away.awayGoalsAgainst += match.homeScore as number;
       if ((match.homeScore as number) > (match.awayScore as number)) { home.won++; home.points += 3; away.lost++; }
       else if ((match.homeScore as number) < (match.awayScore as number)) { away.won++; away.points += 3; home.lost++; }
       else { home.drawn++; away.drawn++; home.points++; away.points++; }
