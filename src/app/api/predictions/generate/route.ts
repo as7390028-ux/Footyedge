@@ -19,6 +19,7 @@ const UPCOMING_STATUSES = new Set(["scheduled", "upcoming", "notstarted", "ns", 
 
 type MatchRow = {
   $id: string;
+  $updatedAt?: string;
   providerId?: string;
   competitionKey?: string;
   season?: string;
@@ -128,16 +129,28 @@ export async function POST(request: NextRequest) {
     for (const competition of competitions) {
       const rows = await listAllMatches(tablesDB, databaseId, matchesTableId, competition.key);
       const now = Date.now();
-      const validRows = rows.filter(row =>
-        row.season === ACTIVE_SEASON &&
-        row.competitionKey === competition.key &&
-        typeof row.providerId === "string" &&
-        !isQuarantinedMatchId(row.providerId) &&
-        typeof row.homeTeamId === "string" &&
-        typeof row.awayTeamId === "string" &&
-        typeof row.kickoffAt === "string" &&
-        !Number.isNaN(Date.parse(row.kickoffAt))
-      );
+      const validByProviderId = new Map<string, MatchRow>();
+      for (const row of rows) {
+        if (
+          row.season !== ACTIVE_SEASON ||
+          row.competitionKey !== competition.key ||
+          typeof row.providerId !== "string" ||
+          isQuarantinedMatchId(row.providerId) ||
+          typeof row.homeTeamId !== "string" ||
+          typeof row.awayTeamId !== "string" ||
+          typeof row.kickoffAt !== "string" ||
+          !Number.isFinite(Date.parse(row.kickoffAt))
+        ) continue;
+        const previous = validByProviderId.get(row.providerId);
+        const updatedAt = Date.parse(row.$updatedAt || "");
+        const previousUpdatedAt = Date.parse(previous?.$updatedAt || "");
+        if (!previous ||
+            (Number.isFinite(updatedAt) && (!Number.isFinite(previousUpdatedAt) || updatedAt > previousUpdatedAt)) ||
+            (updatedAt === previousUpdatedAt && row.$id.localeCompare(previous.$id) > 0)) {
+          validByProviderId.set(row.providerId, row);
+        }
+      }
+      const validRows = [...validByProviderId.values()];
 
       const statsRows = await listAllTeamStats(
         tablesDB, databaseId, teamStatsTableId, competition.key
