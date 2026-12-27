@@ -60,7 +60,7 @@ const FINISHED_STATUSES = new Set([
 ]);
 
 function emptySplit(): TeamSplit {
-  return { played: 0, goalsFor: 0, goalsAgainst: 0 };
+  return { played: 0, valueFor: 0, valueAgainst: 0 };
 }
 
 function isFinished(match: CompletedMatch): boolean {
@@ -84,10 +84,10 @@ function teamSnapshot(
     teamId,
     homePlayed: record.home.played,
     awayPlayed: record.away.played,
-    homeAttack: smoothedRate(record.home.goalsFor, record.home.played, leagueHomeRate) / leagueHomeRate,
-    homeDefence: smoothedRate(record.home.goalsAgainst, record.home.played, leagueAwayRate) / leagueAwayRate,
-    awayAttack: smoothedRate(record.away.goalsFor, record.away.played, leagueAwayRate) / leagueAwayRate,
-    awayDefence: smoothedRate(record.away.goalsAgainst, record.away.played, leagueHomeRate) / leagueHomeRate
+    homeAttack: smoothedRate(record.home.valueFor, record.home.played, leagueHomeRate) / leagueHomeRate,
+    homeDefence: smoothedRate(record.home.valueAgainst, record.home.played, leagueAwayRate) / leagueAwayRate,
+    awayAttack: smoothedRate(record.away.valueFor, record.away.played, leagueAwayRate) / leagueAwayRate,
+    awayDefence: smoothedRate(record.away.valueAgainst, record.away.played, leagueHomeRate) / leagueHomeRate
   };
 }
 
