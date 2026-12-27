@@ -53,8 +53,16 @@ function readMetricEntries(value: unknown): [string, string][] {
   if (typeof value !== "string") return [];
   try {
     const parsed = JSON.parse(value) as Record<string, unknown>;
-    return Object.entries(parsed).filter(([, item]) => item !== null && item !== undefined && typeof item !== "object")
-      .map(([key, item]) => [key.replace(/([A-Z])/g, " $1").replace(/_/g, " "), String(item)]);
+    const entries: [string, string][] = [];
+    const visit = (object: Record<string, unknown>, prefix = "") => {
+      for (const [key, item] of Object.entries(object)) {
+        const label = [prefix, key].filter(Boolean).join(" · ");
+        if (item && typeof item === "object" && !Array.isArray(item)) visit(item as Record<string, unknown>, label);
+        else if (item !== null && item !== undefined) entries.push([label.replace(/([A-Z])/g, " $1").replace(/_/g, " "), String(item)]);
+      }
+    };
+    visit(parsed);
+    return entries.slice(0, 100);
   } catch { return []; }
 }
 
