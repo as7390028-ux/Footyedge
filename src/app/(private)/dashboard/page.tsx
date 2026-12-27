@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import {
-  Activity, ArrowUpRight, BarChart3, Bell, CalendarDays,
+  Activity, ArrowUpRight, BarChart3, Bell, CalendarDays, Calculator,
   ChevronDown, CircleHelp, Download, Filter, Flag,
   LayoutDashboard, LockKeyhole, Menu, Settings2, ShieldCheck,
   SlidersHorizontal, Target, X, RefreshCw
@@ -17,6 +17,7 @@ const navGroups = [
   ]},
   { label: "ANALYSIS", items: [
     { name: "Teams", icon: ShieldCheck },
+    { name: "Statistics calculator", icon: Calculator },
     { name: "Match centre", icon: Target },
     { name: "Team analytics", icon: BarChart3 }
   ]},
@@ -38,6 +39,7 @@ const descriptions: Record<string, string> = {
   "Teams": "Club directory and 2026/27 season statistics.",
   "Match centre": "Match events, starting lineups, substitutes, formations, shots and team statistics.",
   "Team analytics": "Team form, scoring, xG, chance creation and defensive metrics.",
+  "Statistics calculator": "Calculate descriptive team scoring and expected-goals averages from match data.",
   "Data quality": "Provider freshness, missing fields and ingestion health."
 };
 
@@ -125,6 +127,10 @@ export default function DashboardPage() {
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [summaryLoading, setSummaryLoading] = useState(true);
   const [summaryError, setSummaryError] = useState<string | null>(null);
+  const [calculatorMatches, setCalculatorMatches] = useState("10");
+  const [calculatorGoalsFor, setCalculatorGoalsFor] = useState("15");
+  const [calculatorGoalsAgainst, setCalculatorGoalsAgainst] = useState("12");
+  const [calculatorXg, setCalculatorXg] = useState("14.2");
 
   const [active, setActive] = useState("Overview");
   const [refreshVersion, setRefreshVersion] = useState(0);
@@ -411,6 +417,28 @@ export default function DashboardPage() {
             {!teamAnalyticsLoading && !teamAnalyticsError && teamAnalytics.length === 0 && <EmptyPanel title="No team statistics available" detail="Team analytics will appear when completed match scores and team-level statistics are available."/>}
             <label className="team-search-label">FILTER BY TEAM<input aria-label="Filter team analytics" type="search" value={teamSearch} onChange={event => setTeamSearch(event.target.value)} placeholder="Type a club name" className="team-search-input" /></label>{teamAnalytics.length > 0 && (filteredTeams.length > 0 ? <div className="standings-wrap"><table className="standings-table"><thead><tr><th>#</th><th>TEAM</th><th>P</th><th>GF</th><th>GA</th><th>HOME GF</th><th>AWAY GF</th><th>xG/Match</th><th>HOME xG</th><th>AWAY xG</th></tr></thead><tbody>{filteredTeams.map((team,index)=><tr key={team.teamId}><td>{index+1}</td><td><strong>{team.teamName}</strong></td><td>{team.played}</td><td>{team.goalsFor}</td><td>{team.goalsAgainst}</td><td>{team.homeGoalsFor}</td><td>{team.awayGoalsFor}</td><td>{team.xgPerMatch === null ? "—" : team.xgPerMatch.toFixed(2)}</td><td>{team.homeXgPerMatch === null ? "—" : team.homeXgPerMatch.toFixed(2)}</td><td>{team.awayXgPerMatch === null ? "—" : team.awayXgPerMatch.toFixed(2)}</td></tr>)}</tbody></table></div> : <EmptyPanel title="No matching teams" detail="Try another club name or clear the search field."/>)}
             <p className="data-note">xG values are shown only when matching full-match team statistics exist. A dash means data is unavailable, not zero.</p>
+          </section> : active === "Statistics calculator" ? <section className="panel full-panel">
+            <div className="panel-header"><div><div className="panel-kicker">DESCRIPTIVE TEAM MODEL</div><h2>Football statistics calculator</h2><p>Enter a team’s completed-match totals to calculate its scoring and xG averages.</p></div><span className="count-pill">NO OUTCOME FORECASTS</span></div>
+            <div className="calculator-grid">
+              <label className="calculator-field">MATCHES PLAYED<input className="team-search-input" type="number" min="1" max="1000" step="1" inputMode="numeric" value={calculatorMatches} onChange={event => setCalculatorMatches(event.target.value)} /></label>
+              <label className="calculator-field">GOALS SCORED<input className="team-search-input" type="number" min="0" max="10000" step="1" inputMode="decimal" value={calculatorGoalsFor} onChange={event => setCalculatorGoalsFor(event.target.value)} /></label>
+              <label className="calculator-field">GOALS CONCEDED<input className="team-search-input" type="number" min="0" max="10000" step="1" inputMode="decimal" value={calculatorGoalsAgainst} onChange={event => setCalculatorGoalsAgainst(event.target.value)} /></label>
+              <label className="calculator-field">TOTAL xG (OPTIONAL)<input className="team-search-input" type="number" min="0" max="100000" step="0.01" inputMode="decimal" value={calculatorXg} onChange={event => setCalculatorXg(event.target.value)} /></label>
+            </div>
+            {(() => {
+              const played = Number(calculatorMatches);
+              const scored = Number(calculatorGoalsFor);
+              const conceded = Number(calculatorGoalsAgainst);
+              const xg = Number(calculatorXg);
+              const valid = calculatorMatches.trim() !== "" && calculatorGoalsFor.trim() !== "" && calculatorGoalsAgainst.trim() !== "" && Number.isInteger(played) && played > 0 && played <= 1000 && Number.isFinite(scored) && scored >= 0 && Number.isFinite(conceded) && conceded >= 0 && (calculatorXg.trim() === "" || (Number.isFinite(xg) && xg >= 0));
+              return valid ? <><div className="stat-grid calculator-results">
+                <article className="stat-card"><div className="stat-top"><span>GOALS PER MATCH</span></div><div className="stat-value">{(scored / played).toFixed(2)}</div></article>
+                <article className="stat-card"><div className="stat-top"><span>CONCEDED PER MATCH</span></div><div className="stat-value">{(conceded / played).toFixed(2)}</div></article>
+                <article className="stat-card"><div className="stat-top"><span>GOAL DIFFERENCE</span></div><div className="stat-value">{(scored - conceded) > 0 ? "+" : ""}{(scored - conceded).toFixed(0)}</div></article>
+                <article className="stat-card"><div className="stat-top"><span>xG PER MATCH</span></div><div className="stat-value">{calculatorXg.trim() === "" ? "—" : (xg / played).toFixed(2)}</div></article>
+              </div><p className="data-note">These are descriptive averages from the totals you enter, not predictions of future matches.</p></> : <div className="status-alert status-alert-error" role="alert">Enter a positive whole number of matches and valid non-negative totals to calculate statistics.</div>;
+            })()}
+            <button className="secondary-button" onClick={() => {setCalculatorMatches("10");setCalculatorGoalsFor("15");setCalculatorGoalsAgainst("12");setCalculatorXg("14.2");}}>Reset calculator</button>
           </section> : active === "Competitions" ? <section className="panel full-panel"><div className="panel-header"><div><div className="panel-kicker">2026/27 LEAGUE TABLE</div><h2>{selectedCompetition === "All approved competitions" ? "Premier League" : selectedCompetition}</h2><p>Calculated from completed, verified match scores. Three points for a win.</p></div><span className="count-pill">{standings.length} TEAMS</span></div>
             {standingsLoading && <div className="empty-panel"><p className="empty-copy">Calculating standings…</p></div>}
             {standingsError && <div className="status-alert status-alert-error">{standingsError}</div>}
