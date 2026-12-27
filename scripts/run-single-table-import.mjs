@@ -351,13 +351,13 @@ async function cachedPayload(match,endpoint) {
   if (!row) return null;
   const age=Date.now()-Date.parse(row.fetchedAt || 0);
   const status=normalize(match.data.status);
-  const finished=["finished","played","ft","full time","after extra time","after penalties"].includes(status);
+  const finished=isFinishedStatus(match.data.status);
   let ttl=365*24*60*60*1000;
   if (endpoint.key==="live-snapshot") ttl=10*60*1000;
   else if (!finished && (endpoint.key==="lineups" || endpoint.key==="match")) ttl=6*60*60*1000;
   let priorStatus="";
   try { priorStatus=JSON.parse(row.params || "{}").status || ""; } catch {}
-  const priorFinished=["finished","played","ft","full time","after extra time","after penalties"].includes(normalize(priorStatus));
+  const priorFinished=isFinishedStatus(priorStatus);
   if (finished && !priorFinished && ["match","lineups"].includes(endpoint.key)) return null;
   if (!Number.isFinite(age) || age>ttl) return null;
   try { return {rowId,body:JSON.parse(row.response),cached:true}; } catch { return null; }
@@ -828,7 +828,7 @@ async function enrichMatches(all) {
     completedMatches++;
     if (completedMatches===1 || completedMatches%25===0 || completedMatches===matches.length) monitor("match_enrichment","Processing match "+completedMatches+" of "+matches.length+".",{matchId:entry.match.data.providerId,competition:entry.target.key});
     const status=normalize(entry.match.data.status);
-    const finished=["finished","played","ft","full time","after extra time","after penalties"].includes(status);
+    const finished=isFinishedStatus(entry.match.data.status);
     const started=["started","live","in progress","in play","first half","second half","half time","halftime","extra time","penalties"].includes(status);
     const kickoff=Date.parse(entry.match.data.kickoffAt);
     const nearKickoff=Number.isFinite(kickoff) && kickoff>Date.now() && kickoff-Date.now()<=48*60*60*1000;
@@ -912,7 +912,7 @@ async function buildDerivedStandings(all) {
     for (const fixture of item.rows) {
       ensure(fixture.home.id); ensure(fixture.away.id);
       const status=normalize(fixture.data.status);
-      const finished=["finished","played","ft","full time","after extra time","after penalties"].includes(status);
+      const finished=isFinishedStatus(fixture.data.status);
       if (!finished || !Number.isInteger(fixture.data.homeScore) || !Number.isInteger(fixture.data.awayScore)) continue;
       const home=ensure(fixture.home.id),away=ensure(fixture.away.id);
       home.played++; away.played++;
