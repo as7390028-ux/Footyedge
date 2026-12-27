@@ -12,8 +12,6 @@ if(!databaseId||!apiKey) throw new Error("Missing APPWRITE_DATABASE_ID or APPWRI
 
 const client=new Client().setEndpoint(endpoint).setProject(projectId).setKey(apiKey);
 const db=new TablesDB(client);
-type Row={ $id:string; matchId?:string; modelVersion?:string; probabilities?:string; expectedGoals?:string; generatedAt?:string; };
-type Match={ providerId?:string; season?:string; status?:string; homeScore?:number; awayScore?:number; kickoffAt?:string; };
 const finished=new Set(["finished","complete","completed","ft","aet","after extra time","pen","penalties","after penalties"]);
 function parse(value?:string):Record<string,any>|null { if(!value)return null; try { const v=JSON.parse(value); return v&&typeof v==="object"?v:null; } catch{return null;} }
 function clamp(p:number){return Math.min(1-1e-12,Math.max(1e-12,p));}
@@ -31,10 +29,10 @@ async function allRows(tableId:string):Promise<any[]>{
 }
 async function main(){
  const [predRows,matchRows]=await Promise.all([allRows(predictionsTableId),allRows(matchesTableId)]);
- const matchMap=new Map<string,Match>();
- for(const m of matchRows as Match[]) if(m.providerId&&m.season===ACTIVE_SEASON)matchMap.set(m.providerId,m);
+ const matchMap=new Map();
+ for(const m of matchRows) if(m.providerId&&m.season===ACTIVE_SEASON)matchMap.set(m.providerId,m);
  const evaluated:any[]=[]; let skipped=0;
- for(const row of predRows as Row[]){
+ for(const row of predRows){
   if(!row.matchId) {skipped++;continue;}
   const match=matchMap.get(row.matchId);
   if(!match||!finished.has((match.status||"").trim().toLowerCase())||
@@ -69,7 +67,7 @@ async function main(){
   outcomeAccuracy:mean(evaluated.map(x=>x.correct?1:0)),
   multiclassBrierScore:mean(evaluated.map(x=>x.brier)),
   outcomeLogLoss:mean(evaluated.map(x=>x.logLoss)),
-  bttsBrierScore:mean(evaluated.map(x=>x.bttsBrier).filter((x):x is number=>x!==null)),
+  bttsBrierScore:mean(evaluated.map(x=>x.bttsBrier).filter(x=>x!==null)),
   over25BrierScore:mean(evaluated.map(x=>x.over25Brier).filter((x):x is number=>x!==null)),
   exactScoreAccuracy:mean(evaluated.map(x=>x.exactScoreCorrect?1:0))
  },confidenceBins:bins};
