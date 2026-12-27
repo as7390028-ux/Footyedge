@@ -11,6 +11,7 @@ export default function manifest(): MetadataRoute.Manifest {
     background_color: "#080808",
     theme_color: "#080808",
     orientation: "any",
+    icons: [{ src: "/footyedge-icon.svg", sizes: "any", type: "image/svg+xml", purpose: "any maskable" }],
     categories: ["sports", "utilities"]
   };
 }
