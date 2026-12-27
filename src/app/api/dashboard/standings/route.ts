@@ -46,6 +46,7 @@ export async function GET(request: NextRequest) {
     };
 
     let cursor: string | undefined;
+    const processedMatchIds = new Set<string>();
     while (true) {
       const queries = [
         Query.equal("season", ACTIVE_SEASON),
