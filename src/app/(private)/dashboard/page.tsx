@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Activity, ArrowUpRight, BarChart3, Bell, CalendarDays,
   ChevronDown, CircleHelp, Command, Download, Filter, Flag, Gauge,
@@ -183,7 +183,6 @@ export default function DashboardPage() {
 
   const [active, setActive] = useState("Overview");
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [query] = useState("");
   const [selectedCompetition, setSelectedCompetition] = useState("All approved competitions");
   const competitionKeys: Record<string, string> = {
     "Premier League": "premier-league", "La Liga": "la-liga",
@@ -357,11 +356,6 @@ export default function DashboardPage() {
     } catch (error) { setPredictionError(error instanceof Error ? error.message : "Could not generate predictions."); }
     finally { setGenerating(false); }
   }
-
-  const filteredCompetitions = useMemo(
-    () => competitions.filter((item) => item.toLowerCase().includes(query.toLowerCase())),
-    [query]
-  );
 
   return (
     <div className="app-shell">
