@@ -40,7 +40,7 @@ async function listRows<T>(tableId: string, competitionKey: string): Promise<T[]
       Query.limit(100),
       ...(cursor ? [Query.cursorAfter(cursor)] : [])
     ];
-    const page = await db.listRows({ databaseId, tableId, queries });
+    const page = await db.listRows({ databaseId: databaseId!, tableId, queries });
     const batch = (page.rows || []) as unknown as Array<T & { $id?: string }>;
     rows.push(...batch);
     if (batch.length < 100) break;
