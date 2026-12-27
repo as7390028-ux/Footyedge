@@ -169,7 +169,7 @@ export async function POST(request: NextRequest) {
 
       const fixtures = validRows
         .filter(row => {
-          const status = (row.status || "").trim().toLowerCase().replace(/[\s-]+/g, "_");
+          const status = (row.status || "").trim().toLowerCase().replace(/[\s_-]+/g, "");
           const kickoff = Date.parse(row.kickoffAt || "");
           return UPCOMING_STATUSES.has(status) && Number.isFinite(kickoff) && kickoff > now;
         })
