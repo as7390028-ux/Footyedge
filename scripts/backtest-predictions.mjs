@@ -39,15 +39,15 @@ async function main(){
  const overlapScored=predIds.filter(id=>{const m=matchMap.get(id);return m&&Number.isInteger(m.homeScore)&&Number.isInteger(m.awayScore);}).length;
  const samplePredictionIds=predIds.slice(0,8);
  const sampleMatchedRows=samplePredictionIds.map(id=>({matchId:id,match:allMatchMap.get(id)?{providerId:allMatchMap.get(id).providerId,season:allMatchMap.get(id).season,status:allMatchMap.get(id).status,kickoffAt:allMatchMap.get(id).kickoffAt}:null}));
- const evaluated=[]; let skipped=0;
+ const evaluated=[]; let skipped=0; const skipReasons={missingMatchId:0,matchNotFound:0,notFinished:0,missingScore:0,missingProbabilities:0,invalidProbabilities:0,generatedAfterKickoff:0,missingTimestamp:0};
  for(const row of predRows){
-  if(!row.matchId) {skipped++;continue;}
+  if(!row.matchId) {skipped++;skipReasons.missingMatchId++;continue;}
   const match=matchMap.get(row.matchId);
   if(!match||!finished.has((match.status||"").trim().toLowerCase())||
     !Number.isInteger(match.homeScore)||!Number.isInteger(match.awayScore)||
     match.homeScore<0||match.awayScore<0){skipped++;continue;}
   const p=parse(row.probabilities); const score=parse(row.expectedGoals);
-  if(!p||![p.homeWin,p.draw,p.awayWin].every(v=>typeof v==="number"&&Number.isFinite(v))){skipped++;continue;}
+  if(!p){skipped++;skipReasons.missingProbabilities++;continue;}\n  if(![p.homeWin,p.draw,p.awayWin].every(v=>typeof v==="number"&&Number.isFinite(v))){skipped++;skipReasons.invalidProbabilities++;continue;}
   const sum=p.homeWin+p.draw+p.awayWin;
   if(sum<=0){skipped++;continue;}
   const probs=[p.homeWin/sum,p.draw/sum,p.awayWin/sum];
@@ -71,7 +71,7 @@ async function main(){
   return {range:`${Math.round(lower*100)}-${Math.min(100,Math.round(upper*100))}%`,count:group.length,meanConfidence:mean(group.map(x=>x.confidence)),accuracy:mean(group.map(x=>x.correct?1:0))};
  }).filter(x=>x.count>0);
  const versions=[...new Set(evaluated.map(x=>x.modelVersion))];
- const report={status:"success",mode:"read-only",season:ACTIVE_SEASON,predictionRowsRead:predRows.length,matchRowsRead:matchRows.length,predictionMatchIdOverlapAny:overlapAny,predictionMatchIdOverlapActiveSeason:overlapActive,predictionMatchIdOverlapFinished:overlapFinished,predictionMatchIdOverlapScored:overlapScored,samplePredictionIds,sampleMatchedRows,samplePredictionFields:Object.keys(predRows[0]||{}),samplePredictionValues:Object.fromEntries(Object.entries(predRows[0]||{}).filter(([k])=>/match|probab|goal|score|version|season/i.test(k)).map(([k,v])=>[k,typeof v==="string"?v.slice(0,180):v])),sampleMatchFields:Object.keys(matchRows[0]||{}),sampleMatchValues:Object.fromEntries(Object.entries(matchRows[0]||{}).filter(([k])=>/provider|status|season|score|kickoff/i.test(k)).map(([k,v])=>[k,v])),evaluatedPredictions:evaluated.length,skippedNotEvaluable:skipped,modelVersions:versions,metrics:{
+ const report={status:"success",mode:"read-only",season:ACTIVE_SEASON,predictionRowsRead:predRows.length,matchRowsRead:matchRows.length,predictionMatchIdOverlapAny:overlapAny,predictionMatchIdOverlapActiveSeason:overlapActive,predictionMatchIdOverlapFinished:overlapFinished,predictionMatchIdOverlapScored:overlapScored,skipReasons,samplePredictionIds,sampleMatchedRows,samplePredictionFields:Object.keys(predRows[0]||{}),samplePredictionValues:Object.fromEntries(Object.entries(predRows[0]||{}).filter(([k])=>/match|probab|goal|score|version|season|generated/i.test(k)).map(([k,v])=>[k,typeof v==="string"?v.slice(0,180):v])),sampleMatchFields:Object.keys(matchRows[0]||{}),sampleMatchValues:Object.fromEntries(Object.entries(matchRows[0]||{}).filter(([k])=>/provider|status|season|score|kickoff/i.test(k)).map(([k,v])=>[k,v])),evaluatedPredictions:evaluated.length,skippedNotEvaluable:skipped,modelVersions:versions,metrics:{
   outcomeAccuracy:mean(evaluated.map(x=>x.correct?1:0)),
   multiclassBrierScore:mean(evaluated.map(x=>x.brier)),
   outcomeLogLoss:mean(evaluated.map(x=>x.logLoss)),
@@ -84,7 +84,7 @@ async function main(){
   const {appendFileSync}=await import("node:fs");
   appendFileSync(process.env.GITHUB_STEP_SUMMARY,[
    "# Footyedge historical prediction evaluation","",
-   `- Season: ${ACTIVE_SEASON}`,`- Predictions evaluated: ${evaluated.length}`,`- Not yet evaluable / skipped: ${skipped}`,"",
+   `- Season: ${ACTIVE_SEASON}`,`- Predictions evaluated: ${evaluated.length}`,`- Not yet evaluable / skipped: ${skipped}`,`- Skip reasons: ${JSON.stringify(skipReasons)}`,"",
    "| Metric | Result |","|---|---:|",
    ...Object.entries(report.metrics).map(([k,v])=>{ const percentage=k.includes("Accuracy"); return `| ${k} | ${v===null?"N/A":percentage?(v*100).toFixed(2)+"%":v.toFixed(4)} |`; }),
    "","## Confidence calibration","",
