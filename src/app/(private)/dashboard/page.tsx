@@ -361,6 +361,7 @@ export default function DashboardPage() {
 
   return (
     <div className="app-shell">
+      <a className="skip-link" href="#main-content">Skip to main content</a>
       {mobileOpen && <button className="mobile-scrim" aria-label="Close navigation" onClick={() => setMobileOpen(false)} />}
       <aside className={`sidebar ${mobileOpen ? "sidebar-open" : ""}`}>
         <div className="brand-row">
@@ -374,7 +375,7 @@ export default function DashboardPage() {
             <div className="nav-label">{group.label}</div>
             {group.items.map((item) => {
               const Icon = item.icon;
-              return <button key={item.name} className={`nav-item ${active === item.name ? "nav-active" : ""}`} onClick={() => {setActive(item.name);setMobileOpen(false);}}>
+              return <button key={item.name} className={`nav-item ${active === item.name ? "nav-active" : ""}`} aria-current={active === item.name ? "page" : undefined} onClick={() => {setActive(item.name);setMobileOpen(false);}}>
                 <Icon size={16}/><span>{item.name}</span>{item.name === "Live centre" && <i className="live-dot"/>}
               </button>;
             })}
@@ -387,7 +388,7 @@ export default function DashboardPage() {
         </div>
       </aside>
 
-      <main className="main-area">
+      <main className="main-area" id="main-content" tabIndex={-1}>
         <header className="topbar">
           <div className="topbar-left"><button className="icon-button mobile-menu" onClick={() => setMobileOpen(true)} aria-label="Open navigation"><Menu size={19}/></button><div className="breadcrumb">Workspace <span>/</span> <strong>{active}</strong></div></div>
           <div className="topbar-actions"><div className="season-pill"><span/>2026/27 SEASON</div><button className="icon-button" aria-label="Help"><CircleHelp size={17}/></button><button className="icon-button notification-button" aria-label="Notifications"><Bell size={17}/></button><div className="top-avatar">A</div></div>
