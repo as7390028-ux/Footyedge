@@ -155,7 +155,10 @@ export async function GET(request: NextRequest) {
       }
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unable to generate the match report.";
-    return NextResponse.json({ ok: false, error: message }, { status: 500 });
+    console.error("Dashboard report request failed.", error);
+    return NextResponse.json(
+      { ok: false, error: "Unable to generate the match report. Please try again." },
+      { status: 500, headers: { "Cache-Control": "private, no-store" } }
+    );
   }
 }
