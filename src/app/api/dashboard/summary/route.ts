@@ -18,9 +18,9 @@ type MatchRow = {
   $updatedAt?: string;
 };
 
-const LIVE_STATUSES = new Set(["live", "in_play", "in play", "1h", "2h", "ht", "half_time", "halftime", "extra_time", "penalties"]);
-const UPCOMING_STATUSES = new Set(["scheduled", "upcoming", "not started", "fixture", "timed"]);
-const FINISHED_STATUSES = new Set(["finished", "full_time", "ft", "completed", "after_extra_time", "after_penalties"]);
+const LIVE_STATUSES = new Set(["live", "in_play", "1h", "2h", "ht", "half_time", "halftime", "extra_time", "penalties"]);
+const UPCOMING_STATUSES = new Set(["scheduled", "upcoming", "not_started", "ns", "fixture", "timed", "tbd", "pending"]);
+const FINISHED_STATUSES = new Set(["finished", "full_time", "ft", "completed", "aet", "after_extra_time", "pen", "penalties", "after_penalties"]);
 
 export async function GET() {
   const member = await getAuthenticatedMember();
@@ -64,7 +64,7 @@ export async function GET() {
           if (row.providerId && isQuarantinedMatchId(row.providerId)) continue;
           summary.matches += 1;
           if (row.providerId) matchIds.add(row.providerId);
-          const status = (row.status || "").trim().toLowerCase().replace(/\s+/g, " ");
+          const status = (row.status || "").trim().toLowerCase().replace(/[\s-]+/g, "_");
           if (LIVE_STATUSES.has(status)) summary.liveMatches += 1;
           if (UPCOMING_STATUSES.has(status) && row.kickoffAt && Date.parse(row.kickoffAt) > Date.now()) summary.upcomingFixtures += 1;
           if (FINISHED_STATUSES.has(status)) summary.completedMatches += 1;
