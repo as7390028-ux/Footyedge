@@ -43,12 +43,12 @@ async function main(){
   const sum=p.homeWin+p.draw+p.awayWin;
   if(sum<=0){skipped++;continue;}
   const probs=[p.homeWin/sum,p.draw/sum,p.awayWin/sum];
-  const actual=(match.homeScore)>(match.awayScore as number)?0:(match.homeScore as number)===(match.awayScore as number)?1:2;
+  const actual=(match.homeScore)>(match.awayScore)?0:(match.homeScore)===(match.awayScore)?1:2;
   const predicted=probs.indexOf(Math.max(...probs));
   const brier=probs.reduce((total,v,i)=>total+(v-(i===actual?1:0))**2,0);
   const outcomeLogLoss=-Math.log(clamp(probs[actual]));
-  const totalGoals=(match.homeScore as number)+(match.awayScore as number);
-  const btts=(match.homeScore as number)>0&&(match.awayScore as number)>0?1:0;
+  const totalGoals=(match.homeScore)+(match.awayScore);
+  const btts=(match.homeScore)>0&&(match.awayScore)>0?1:0;
   const over25=totalGoals>=3?1:0;
   const bttsBrier=typeof p.bothTeamsToScore==="number"?(p.bothTeamsToScore-btts)**2:null;
   const over25Brier=typeof p.over25Goals==="number"?(p.over25Goals-over25)**2:null;
