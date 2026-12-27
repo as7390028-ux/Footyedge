@@ -11,7 +11,10 @@ export const dynamic = "force-dynamic";
 const recordSchema = z.record(z.string(), z.unknown());
 
 function jsonError(message: string, status: number) {
-  return NextResponse.json({ ok: false, error: message }, { status });
+  return NextResponse.json(
+    { ok: false, error: message },
+    { status, headers: { "Cache-Control": "private, no-store" } }
+  );
 }
 
 async function routeTable(params: Promise<{ table: string }>) {
@@ -34,10 +37,13 @@ export async function GET(request: NextRequest, context: { params: Promise<{ tab
     const { tablesDB, databaseId } = getTablesDB();
     const queries = buildListQueries(target.table, request.nextUrl.searchParams);
     const result = await tablesDB.listRows({ databaseId, tableId: target.tableId, queries });
-    return NextResponse.json({ ok: true, rows: result.rows, total: result.total });
+    return NextResponse.json(
+      { ok: true, rows: result.rows, total: result.total },
+      { headers: { "Cache-Control": "private, no-store" } }
+    );
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unable to read database records.";
-    return jsonError(message, 400);
+    console.error("Data table list request failed.", error);
+    return jsonError("Unable to read records. Please try again.", 500);
   }
 }
 
@@ -64,9 +70,12 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ta
       data: parsed.data
     });
     auditData("create", target.table, row.$id, member);
-    return NextResponse.json({ ok: true, row }, { status: 201 });
+    return NextResponse.json(
+      { ok: true, row },
+      { status: 201, headers: { "Cache-Control": "private, no-store" } }
+    );
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unable to create database record.";
-    return jsonError(message, 400);
+    console.error("Data table create request failed.", error);
+    return jsonError("Unable to create the record. Check the submitted data and try again.", 400);
   }
 }
