@@ -113,3 +113,12 @@ button{cursor:pointer}
 .match-pagination button{background:#171717;border:1px solid #343434;color:#eee;border-radius:4px;padding:8px 11px;font-size:10px;cursor:pointer}
 .match-pagination button:disabled{opacity:.35;cursor:not-allowed}
 @media(max-width:520px){.match-pagination{align-items:flex-start;flex-direction:column}.match-pagination>div{width:100%;justify-content:space-between}}
+
+.match-timeline{display:grid;gap:0;position:relative}
+.match-timeline-event{display:grid;grid-template-columns:42px minmax(0,1fr) auto;gap:10px;align-items:start;padding:11px 8px;border-bottom:1px solid #252525}
+.match-event-minute{font-size:10px;font-weight:700;color:#eee;font-variant-numeric:tabular-nums}
+.match-timeline-event strong{font-size:10px;color:#eee;text-transform:capitalize}
+.match-timeline-event p{margin:4px 0;color:#aaa;font-size:10px}
+.match-timeline-event small{color:#777;font-size:9px}
+.match-event-coordinates{color:#777;font-size:9px;font-variant-numeric:tabular-nums}
+@media(max-width:420px){.match-timeline-event{grid-template-columns:34px minmax(0,1fr);gap:7px}.match-event-coordinates{grid-column:2}}
