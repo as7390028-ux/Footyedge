@@ -13,7 +13,7 @@ type MatchRow = {
 type StatRow = { $id: string; season?: string; competitionKey?: string; matchId?: string; teamId?: string; period?: string; metrics?: string };
 type TeamRow = { providerId?: string; name?: string; shortName?: string };
 
-const FINISHED = new Set(["finished", "played", "matchfinished", "fulltime", "ft", "completed", "aet", "afterextratime", "pen", "penalties", "afterpenalties"]);
+const FINISHED = new Set(["finished", "played", "matchfinished", "fulltime", "ft", "completed", "aet", "afterextratime", "pen", "afterpenalties"]);
 const normalize = (value: unknown) => String(value ?? "").trim().toLowerCase().replace(/[\s_-]+/g, "");
 function parseMetrics(value: unknown): Record<string, unknown> {
   if (typeof value !== "string") return {};
