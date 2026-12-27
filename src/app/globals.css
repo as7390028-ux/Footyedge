@@ -107,3 +107,9 @@ button{cursor:pointer}
 .lineup-team-group h3{margin:2px 0 8px;color:#eee;font-size:11px;font-weight:650}
 .lineup-player{display:flex;flex-direction:column;gap:7px}
 .lineup-player>strong{margin:0}
+
+.match-pagination{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 2px;color:#888;font-size:10px}
+.match-pagination>div{display:flex;align-items:center;gap:10px}
+.match-pagination button{background:#171717;border:1px solid #343434;color:#eee;border-radius:4px;padding:8px 11px;font-size:10px;cursor:pointer}
+.match-pagination button:disabled{opacity:.35;cursor:not-allowed}
+@media(max-width:520px){.match-pagination{align-items:flex-start;flex-direction:column}.match-pagination>div{width:100%;justify-content:space-between}}
