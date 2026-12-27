@@ -45,6 +45,17 @@ const descriptions: Record<string, string> = {
   "Data quality": "Provider freshness, missing fields and ingestion health."
 };
 
+function hasValidOutcomeProbabilities(value: PredictionView["probabilities"]): value is NonNullable<PredictionView["probabilities"]> & { homeWin: number; draw: number; awayWin: number } {
+  if (!value || ![value.homeWin, value.draw, value.awayWin].every(item => typeof item === "number" && Number.isFinite(item) && item >= 0 && item <= 1)) return false;
+  return Math.abs((value.homeWin as number) + (value.draw as number) + (value.awayWin as number) - 1) <= 0.02;
+}
+
+function formatProbability(value: unknown): string {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1
+    ? (value * 100).toFixed(1) + "%"
+    : "—";
+}
+
 function EmptyPanel({ title, detail }: { title: string; detail: string }) {
   return <div className="empty-panel"><div className="empty-icon"><Activity size={18}/></div><p className="empty-title">{title}</p><p className="empty-copy">{detail}</p></div>;
 }
@@ -195,7 +206,7 @@ export default function DashboardPage() {
   const matchView = active === "Live centre" ? "live" : active === "Fixtures & results" ? fixtureMode : active === "Match centre" ? "all" : null;
   const selectedMatch = matchRecords.find(match => (match.providerId || match.$id) === selectedMatchId) || null;
   const evaluatedPredictions = predictionRows.filter(row => ["finished", "full time", "ft", "completed", "aet", "after extra time", "pen", "penalties", "after penalties"].includes((row.status || "").toLowerCase().replace(/[\s_-]+/g, " ")) && Number.isInteger(row.homeScore) && Number.isInteger(row.awayScore));
-  const scoredPredictions = evaluatedPredictions.filter(row => row.probabilities && row.probabilities.homeWin !== undefined && row.probabilities.draw !== undefined && row.probabilities.awayWin !== undefined);
+  const scoredPredictions = evaluatedPredictions.filter(row => hasValidOutcomeProbabilities(row.probabilities));
   const correctOutcomePredictions = scoredPredictions.filter(row => { const p = row.probabilities!; const predicted = p.homeWin! >= p.draw! && p.homeWin! >= p.awayWin! ? "H" : p.draw! >= p.awayWin! ? "D" : "A"; const actual = (row.homeScore as number) > (row.awayScore as number) ? "H" : (row.homeScore as number) < (row.awayScore as number) ? "A" : "D"; return predicted === actual; });
   const outcomeBrierScore = scoredPredictions.length ? scoredPredictions.reduce((sum, row) => { const p = row.probabilities!; const actualHome = (row.homeScore as number) > (row.awayScore as number); const actualDraw = row.homeScore === row.awayScore; const actualAway = (row.homeScore as number) < (row.awayScore as number); return sum + (p.homeWin! - Number(actualHome)) ** 2 + (p.draw! - Number(actualDraw)) ** 2 + (p.awayWin! - Number(actualAway)) ** 2; }, 0) / scoredPredictions.length : null;
   const exactScoreHits = evaluatedPredictions.filter(row => row.expectedGoals?.mostLikelyScore?.homeGoals === row.homeScore && row.expectedGoals?.mostLikelyScore?.awayGoals === row.awayScore).length;
@@ -480,8 +491,8 @@ export default function DashboardPage() {
               {predictionRows.length > 0 && <div className="forecast-list">{predictionRows.map(row => <article className="forecast-row" key={row.id}>
                 <div className="forecast-heading"><span>{row.competitionKey.replace(/-/g, " ").toUpperCase()}</span><span>{row.kickoffAt ? new Date(row.kickoffAt).toLocaleString() : "Kickoff unavailable"}</span></div>
                 <div className="forecast-teams"><strong>{row.homeTeamName}</strong><span>{row.expectedGoals && Number.isFinite(row.expectedGoals.home) ? row.expectedGoals.home?.toFixed(2) : "—"} : {row.expectedGoals && Number.isFinite(row.expectedGoals.away) ? row.expectedGoals.away?.toFixed(2) : "—"}</span><strong>{row.awayTeamName}</strong></div>
-                <div className="forecast-probabilities"><span>Home {row.probabilities?.homeWin !== undefined ? (row.probabilities.homeWin * 100).toFixed(1) + "%" : "—"}</span><span>Draw {row.probabilities?.draw !== undefined ? (row.probabilities.draw * 100).toFixed(1) + "%" : "—"}</span><span>Away {row.probabilities?.awayWin !== undefined ? (row.probabilities.awayWin * 100).toFixed(1) + "%" : "—"}</span></div>
-                <div className="forecast-probabilities"><span>BTTS {row.probabilities?.bothTeamsToScore !== undefined ? (row.probabilities.bothTeamsToScore * 100).toFixed(1) + "%" : "—"}</span><span>Over 1.5 {row.probabilities?.over15Goals !== undefined ? (row.probabilities.over15Goals * 100).toFixed(1) + "%" : "—"}</span><span>Over 2.5 {row.probabilities?.over25Goals !== undefined ? (row.probabilities.over25Goals * 100).toFixed(1) + "%" : "—"}</span><span>Over 3.5 {row.probabilities?.over35Goals !== undefined ? (row.probabilities.over35Goals * 100).toFixed(1) + "%" : "—"}</span></div>
+                <div className="forecast-probabilities"><span>Home {formatProbability(row.probabilities?.homeWin)}</span><span>Draw {formatProbability(row.probabilities?.draw)}</span><span>Away {formatProbability(row.probabilities?.awayWin)}</span></div>
+                <div className="forecast-probabilities"><span>BTTS {formatProbability(row.probabilities?.bothTeamsToScore)}</span><span>Over 1.5 {formatProbability(row.probabilities?.over15Goals)}</span><span>Over 2.5 {formatProbability(row.probabilities?.over25Goals)}</span><span>Over 3.5 {formatProbability(row.probabilities?.over35Goals)}</span></div>
                 <div className="forecast-probabilities"><span>Model {row.modelVersion}</span><span>Most likely {row.expectedGoals?.mostLikelyScore ? row.expectedGoals.mostLikelyScore.homeGoals + "–" + row.expectedGoals.mostLikelyScore.awayGoals : "—"}</span><span>Top scores {row.expectedGoals?.scorelines?.slice(0,3).map(score => score.homeGoals + "–" + score.awayGoals + " (" + (score.probability * 100).toFixed(1) + "%)").join(" · ") || "—"}</span></div>
                 <p className="prediction-note">Training xG matches: {row.featureSnapshot?.xgTrainingMatches ?? "—"} · Goals fallback: {row.featureSnapshot?.goalsFallbackMatches ?? "—"}</p>
               </article>)}</div>}
