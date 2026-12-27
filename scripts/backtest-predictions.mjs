@@ -41,22 +41,28 @@ async function main(){
  const sampleMatchedRows=samplePredictionIds.map(id=>({matchId:id,match:allMatchMap.get(id)?{providerId:allMatchMap.get(id).providerId,season:allMatchMap.get(id).season,status:allMatchMap.get(id).status,kickoffAt:allMatchMap.get(id).kickoffAt}:null}));
  const evaluated=[]; let skipped=0; const skipReasons={missingMatchId:0,matchNotFound:0,notFinished:0,missingScore:0,missingProbabilities:0,invalidProbabilities:0,generatedAfterKickoff:0,missingTimestamp:0};
  for(const row of predRows){
-  if(!row.matchId) {skipped++;skipReasons.missingMatchId++;continue;}
+  if(!row.matchId){skipped++;skipReasons.missingMatchId++;continue;}
   const match=matchMap.get(row.matchId);
-  if(!match||!finished.has((match.status||"").trim().toLowerCase())||
-    !Number.isInteger(match.homeScore)||!Number.isInteger(match.awayScore)||
-    match.homeScore<0||match.awayScore<0){skipped++;continue;}
-  const p=parse(row.probabilities); const score=parse(row.expectedGoals);
-  if(!p){skipped++;skipReasons.missingProbabilities++;continue;}\n  if(![p.homeWin,p.draw,p.awayWin].every(v=>typeof v==="number"&&Number.isFinite(v))){skipped++;skipReasons.invalidProbabilities++;continue;}
+  if(!match){skipped++;skipReasons.matchNotFound++;continue;}
+  if(!finished.has((match.status||"").trim().toLowerCase())){skipped++;skipReasons.notFinished++;continue;}
+  if(!Number.isInteger(match.homeScore)||!Number.isInteger(match.awayScore)||match.homeScore<0||match.awayScore<0){skipped++;skipReasons.missingScore++;continue;}
+  const kickoff=Date.parse(match.kickoffAt||"");
+  const generated=Date.parse(row.generatedAt||"");
+  if(!Number.isFinite(kickoff)||!Number.isFinite(generated)){skipped++;skipReasons.missingTimestamp++;continue;}
+  if(generated>=kickoff){skipped++;skipReasons.generatedAfterKickoff++;continue;}
+  const p=parse(row.probabilities);
+  const score=parse(row.expectedGoals);
+  if(!p){skipped++;skipReasons.missingProbabilities++;continue;}
+  if(![p.homeWin,p.draw,p.awayWin].every(v=>typeof v==="number"&&Number.isFinite(v))){skipped++;skipReasons.invalidProbabilities++;continue;}
   const sum=p.homeWin+p.draw+p.awayWin;
   if(sum<=0){skipped++;continue;}
   const probs=[p.homeWin/sum,p.draw/sum,p.awayWin/sum];
-  const actual=(match.homeScore)>(match.awayScore)?0:(match.homeScore)===(match.awayScore)?1:2;
+  const actual=match.homeScore>match.awayScore?0:match.homeScore===match.awayScore?1:2;
   const predicted=probs.indexOf(Math.max(...probs));
   const brier=probs.reduce((total,v,i)=>total+(v-(i===actual?1:0))**2,0);
   const outcomeLogLoss=-Math.log(clamp(probs[actual]));
-  const totalGoals=(match.homeScore)+(match.awayScore);
-  const btts=(match.homeScore)>0&&(match.awayScore)>0?1:0;
+  const totalGoals=match.homeScore+match.awayScore;
+  const btts=match.homeScore>0&&match.awayScore>0?1:0;
   const over25=totalGoals>=3?1:0;
   const bttsBrier=typeof p.bothTeamsToScore==="number"?(p.bothTeamsToScore-btts)**2:null;
   const over25Brier=typeof p.over25Goals==="number"?(p.over25Goals-over25)**2:null;
