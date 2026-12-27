@@ -22,7 +22,13 @@ while(true){
 const finishedStatus=new Set(["finished","match finished","played","ft","full time","after extra time","after penalties"]);
 const norm=v=>String(v??"").normalize("NFKD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
 const finished=matches.filter(m=>finishedStatus.has(norm(m.status)));
-const competitionByMatch=new Map();\nconst finishedMatchKeys=new Set();\nfor(const m of matches){\n const comp=String(m.competitionKey??m.competition??"unknown");\n for(const key of [m.providerId,m.$id,m.id]) if(key!==undefined&&key!==null&&String(key)) competitionByMatch.set(String(key),comp);\n if(finishedStatus.has(norm(m.status))) for(const key of [m.providerId,m.$id,m.id]) if(key!==undefined&&key!==null&&String(key)) finishedMatchKeys.add(String(key));\n}
+const competitionByMatch=new Map();
+const finishedMatchKeys=new Set();
+for(const m of matches){
+ const comp=String(m.competitionKey??m.competition??"unknown");
+ for(const key of [m.providerId,m.$id,m.id]) if(key!==undefined&&key!==null&&String(key)) competitionByMatch.set(String(key),comp);
+ if(finishedStatus.has(norm(m.status))) for(const key of [m.providerId,m.$id,m.id]) if(key!==undefined&&key!==null&&String(key)) finishedMatchKeys.add(String(key));
+}
 const parse=v=>{if(v&&typeof v==="object")return v;if(typeof v==="string"){try{return JSON.parse(v)}catch{}}return null};
 const report={status:"success",mode:"read-only",season,matchesRead:matches.length,finishedMatches:finished.length,finishedStatusCounts:[...matches.reduce((map,m)=>{const key=norm(m.status)||"(blank)";map.set(key,(map.get(key)||0)+1);return map;},new Map())].map(([status,count])=>({status,count})),tables:{}};
 for(const tableId of tables){
