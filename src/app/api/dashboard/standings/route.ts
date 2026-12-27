@@ -59,8 +59,12 @@ export async function GET(request: NextRequest) {
       for (const match of rows) {
         if (match.season !== ACTIVE_SEASON || match.competitionKey !== competition.key) continue;
         if (match.providerId && isQuarantinedMatchId(match.providerId)) continue;
+        const matchKey = match.providerId || match.$id;
+        if (processedMatchIds.has(matchKey)) continue;
+        processedMatchIds.add(matchKey);
         const status = (match.status || "").trim().toLowerCase().replace(/[\s_-]+/g, "");
         if (!FINISHED.has(status) || !Number.isInteger(match.homeScore) || !Number.isInteger(match.awayScore) ||
+            (match.homeScore as number) < 0 || (match.awayScore as number) < 0 ||
             !match.homeTeamId || !match.awayTeamId || match.homeTeamId === match.awayTeamId) continue;
         const home = ensure(match.homeTeamId);
         const away = ensure(match.awayTeamId);
