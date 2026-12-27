@@ -74,7 +74,7 @@ interface PredictionView {
   homeTeamName: string;
   awayTeamName: string;
   probabilities: { homeWin?: number; draw?: number; awayWin?: number } | null;
-  expectedGoals: { home?: number; away?: number; mostLikelyScore?: { homeGoals: number; awayGoals: number } } | null;
+  expectedGoals: { home?: number; away?: number; mostLikelyScore?: { homeGoals: number; awayGoals: number }; scorelines?: { homeGoals: number; awayGoals: number; probability: number }[] } | null;\n  featureSnapshot?: { method?: string; metricSource?: string; xgTrainingMatches?: number; goalsFallbackMatches?: number } | null;
 }
 
 interface TeamAnalyticsRow {
@@ -358,6 +358,8 @@ export default function DashboardPage() {
                 <div className="forecast-heading"><span>{row.competitionKey.replace(/-/g, " ").toUpperCase()}</span><span>{row.kickoffAt ? new Date(row.kickoffAt).toLocaleString() : "Kickoff unavailable"}</span></div>
                 <div className="forecast-teams"><strong>{row.homeTeamName}</strong><span>{row.expectedGoals && Number.isFinite(row.expectedGoals.home) ? row.expectedGoals.home?.toFixed(2) : "—"} : {row.expectedGoals && Number.isFinite(row.expectedGoals.away) ? row.expectedGoals.away?.toFixed(2) : "—"}</span><strong>{row.awayTeamName}</strong></div>
                 <div className="forecast-probabilities"><span>Home {row.probabilities?.homeWin !== undefined ? (row.probabilities.homeWin * 100).toFixed(1) + "%" : "—"}</span><span>Draw {row.probabilities?.draw !== undefined ? (row.probabilities.draw * 100).toFixed(1) + "%" : "—"}</span><span>Away {row.probabilities?.awayWin !== undefined ? (row.probabilities.awayWin * 100).toFixed(1) + "%" : "—"}</span></div>
+                <div className="forecast-probabilities"><span>Model {row.modelVersion}</span><span>Most likely {row.expectedGoals?.mostLikelyScore ? row.expectedGoals.mostLikelyScore.homeGoals + "–" + row.expectedGoals.mostLikelyScore.awayGoals : "—"}</span><span>Top scores {row.expectedGoals?.scorelines?.slice(0,3).map(score => score.homeGoals + "–" + score.awayGoals + " (" + (score.probability * 100).toFixed(1) + "%)").join(" · ") || "—"}</span></div>
+                <p className="prediction-note">Training xG matches: {row.featureSnapshot?.xgTrainingMatches ?? "—"} · Goals fallback: {row.featureSnapshot?.goalsFallbackMatches ?? "—"}</p>
               </article>)}</div>}
             </section></> : active === "Team analytics" ? <section className="panel full-panel">
             <div className="panel-header"><div><div className="panel-kicker">2026/27 TEAM PERFORMANCE</div><h2>Team analytics</h2><p>Completed-match goals and available expected-goals data, with home and away splits.</p></div><span className="count-pill">{teamAnalytics.length} TEAMS</span></div>
