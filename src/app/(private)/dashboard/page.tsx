@@ -5,7 +5,7 @@ import {
   Activity, ArrowUpRight, BarChart3, Bell, CalendarDays,
   ChevronDown, CircleHelp, Command, Download, Filter, Flag, Gauge,
   LayoutDashboard, LockKeyhole, Menu, Settings2, ShieldCheck,
-  SlidersHorizontal, Sparkles, Target, X
+  SlidersHorizontal, Sparkles, Target, X, RefreshCw
 } from "lucide-react";
 
 const navGroups = [
@@ -179,9 +179,10 @@ export default function DashboardPage() {
     void loadSummary();
     const interval = setInterval(loadSummary, 10 * 60 * 1000);
     return () => { mounted = false; clearInterval(interval); };
-  }, []);
+  }, [refreshVersion]);
 
   const [active, setActive] = useState("Overview");
+  const [refreshVersion, setRefreshVersion] = useState(0);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [selectedCompetition, setSelectedCompetition] = useState("All approved competitions");
   const competitionKeys: Record<string, string> = {
@@ -238,7 +239,7 @@ export default function DashboardPage() {
     void loadMatches();
     const refreshInterval = setInterval(() => { void loadMatches(); }, 10 * 60 * 1000);
     return () => { mounted = false; clearInterval(refreshInterval); };
-  }, [active, selectedCompetitionKey, fixtureMode, matchView, matchPage]);
+  }, [active, selectedCompetitionKey, fixtureMode, matchView, matchPage, refreshVersion]);
 
 
   useEffect(() => {
@@ -268,7 +269,7 @@ export default function DashboardPage() {
     void loadDetails();
     const refreshInterval = setInterval(() => { void loadDetails(); }, 10 * 60 * 1000);
     return () => { mounted = false; clearInterval(refreshInterval); };
-  }, [active, selectedMatchId, selectedMatch?.competitionKey]);
+  }, [active, selectedMatchId, selectedMatch?.competitionKey, refreshVersion]);
 
   useEffect(() => {
     if (active !== "Predictions" && active !== "Prediction performance") return;
@@ -290,7 +291,7 @@ export default function DashboardPage() {
     void loadPredictionRows();
     const refreshInterval = setInterval(() => { void loadPredictionRows(); }, 10 * 60 * 1000);
     return () => { mounted = false; clearInterval(refreshInterval); };
-  }, [active]);
+  }, [active, refreshVersion]);
 
   useEffect(() => {
     if (active !== "Competitions") return;
@@ -313,7 +314,7 @@ export default function DashboardPage() {
     void loadStandings();
     const refreshInterval = setInterval(() => { void loadStandings(); }, 10 * 60 * 1000);
     return () => { mounted = false; clearInterval(refreshInterval); };
-  }, [active, selectedCompetitionKey]);
+  }, [active, selectedCompetitionKey, refreshVersion]);
 
   useEffect(() => {
     if (active !== "Team analytics") return;
@@ -336,7 +337,7 @@ export default function DashboardPage() {
     void loadTeamAnalytics();
     const refreshInterval = setInterval(() => { void loadTeamAnalytics(); }, 10 * 60 * 1000);
     return () => { mounted = false; clearInterval(refreshInterval); };
-  }, [active, selectedCompetitionKey]);
+  }, [active, selectedCompetitionKey, refreshVersion]);
 
   async function generatePredictions() {
     setGenerating(true); setPredictionError(null); setPredictionResult(null);
@@ -394,7 +395,7 @@ export default function DashboardPage() {
         <div className="content-wrap">
           <div className="page-heading">
             <div><div className="eyebrow">MATCH PREDICTION PLATFORM <span>•</span> 2026/27</div><h1>{active === "Overview" ? "Command centre" : active}</h1><p>{active === "Overview" ? "Upcoming fixtures, statistical match predictions and verified results." : descriptions[active] || "Manage your private Footyedge workspace."}</p></div>
-            <div className="heading-actions"><button className="secondary-button" onClick={() => setShowFilters(!showFilters)}><Filter size={15}/> Filters</button><button className="primary-button" onClick={() => setActive("Predictions")}><Command size={15}/> View predictions</button></div>
+            <div className="heading-actions"><button className="secondary-button" onClick={() => { setSummaryLoading(true); setMatchPage(0); setRefreshVersion(version => version + 1); }}><RefreshCw size={15}/> Refresh data</button><button className="secondary-button" onClick={() => setShowFilters(!showFilters)}><Filter size={15}/> Filters</button><button className="primary-button" onClick={() => setActive("Predictions")}><Command size={15}/> View predictions</button></div>
           </div>
 
           {showFilters && <div className="filter-bar"><div className="filter-title"><SlidersHorizontal size={15}/> DATA FILTERS</div><select value={selectedCompetition} onChange={(e) => { setSelectedCompetition(e.target.value); setMatchPage(0); }}><option>All approved competitions</option>{competitions.map(c => <option key={c}>{c}</option>)}</select><span>Season locked to 2026/27</span></div>}
