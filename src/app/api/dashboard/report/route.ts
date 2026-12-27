@@ -79,11 +79,16 @@ export async function GET(request: NextRequest) {
       }
     }
 
+    const teamsByMatch = new Map<string, Set<string>>();
+    for (const match of validMatches) {
+      if (!match.providerId) continue;
+      teamsByMatch.set(match.providerId, new Set([match.homeTeamId, match.awayTeamId].filter((id): id is string => typeof id === "string" && id.length > 0)));
+    }
     const statsByMatch = new Map<string, Map<string, Record<string, unknown>>>();
     for (const stat of stats) {
       const matchId = String(stat.matchId || "");
       const teamId = String(stat.teamId || "");
-      if (!matchIds.has(matchId) || !teamId || !["full", "all", "full match", "full time", "fulltime"].includes(normalize(stat.period))) continue;
+      if (!matchIds.has(matchId) || !teamsByMatch.get(matchId)?.has(teamId) || !["full", "all", "full match", "full time", "fulltime"].includes(normalize(stat.period))) continue;
       const byTeam = statsByMatch.get(matchId) || new Map<string, Record<string, unknown>>();
       byTeam.set(teamId, parseMetrics(stat.metrics));
       statsByMatch.set(matchId, byTeam);
