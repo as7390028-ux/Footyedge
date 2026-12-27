@@ -71,6 +71,15 @@ export async function GET(request: NextRequest) {
       }
     }));
 
+    detail.events?.sort((a, b) => Number(a.minute ?? 0) - Number(b.minute ?? 0) || Number(a.extraMinute ?? 0) - Number(b.extraMinute ?? 0));
+    detail.lineups?.sort((a, b) =>
+      String(a.teamId ?? "").localeCompare(String(b.teamId ?? "")) ||
+      Number(b.isStarting === true) - Number(a.isStarting === true) ||
+      Number(a.shirtNumber ?? 999) - Number(b.shirtNumber ?? 999)
+    );
+    detail.shots?.sort((a, b) => Number(a.minute ?? 0) - Number(b.minute ?? 0));
+    detail.teamStats?.sort((a, b) => String(a.teamId ?? "").localeCompare(String(b.teamId ?? "")));
+
     return NextResponse.json({
       ok: true,
       season: ACTIVE_SEASON,
