@@ -200,7 +200,8 @@ export default function DashboardPage() {
       }
     };
     void loadPredictionRows();
-    return () => { mounted = false; };
+    const refreshInterval = setInterval(() => { void loadPredictionRows(); }, 10 * 60 * 1000);
+    return () => { mounted = false; clearInterval(refreshInterval); };
   }, [active]);
 
   useEffect(() => {
