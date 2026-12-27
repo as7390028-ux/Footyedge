@@ -48,8 +48,8 @@ export type MatchPrediction = {
     trainingMatches: number;
     xgTrainingMatches: number;
     goalsFallbackMatches: number;
-    leagueHomeGoalsPerMatch: number;
-    leagueAwayGoalsPerMatch: number;
+    leagueHomeExpectedGoalsPerMatch: number;
+    leagueAwayExpectedGoalsPerMatch: number;
     minimumVenueMatches: number;
     home: TeamStrengthSnapshot;
     away: TeamStrengthSnapshot;
@@ -188,8 +188,8 @@ export function predictMatchFromResults(
       trainingMatches: training.length,
       xgTrainingMatches,
       goalsFallbackMatches,
-      leagueHomeGoalsPerMatch: Number(leagueHomeRate.toFixed(4)),
-      leagueAwayGoalsPerMatch: Number(leagueAwayRate.toFixed(4)),
+      leagueHomeExpectedGoalsPerMatch: Number(leagueHomeRate.toFixed(4)),
+      leagueAwayExpectedGoalsPerMatch: Number(leagueAwayRate.toFixed(4)),
       minimumVenueMatches: MINIMUM_VENUE_MATCHES,
       home,
       away
