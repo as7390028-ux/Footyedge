@@ -74,7 +74,8 @@ interface PredictionView {
   homeTeamName: string;
   awayTeamName: string;
   probabilities: { homeWin?: number; draw?: number; awayWin?: number } | null;
-  expectedGoals: { home?: number; away?: number; mostLikelyScore?: { homeGoals: number; awayGoals: number }; scorelines?: { homeGoals: number; awayGoals: number; probability: number }[] } | null;\n  featureSnapshot?: { method?: string; metricSource?: string; xgTrainingMatches?: number; goalsFallbackMatches?: number } | null;
+  expectedGoals: { home?: number; away?: number; mostLikelyScore?: { homeGoals: number; awayGoals: number }; scorelines?: { homeGoals: number; awayGoals: number; probability: number }[] } | null;
+  featureSnapshot?: { method?: string; metricSource?: string; xgTrainingMatches?: number; goalsFallbackMatches?: number } | null;
 }
 
 interface TeamAnalyticsRow {
