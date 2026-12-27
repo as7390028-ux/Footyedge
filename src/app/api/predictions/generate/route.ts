@@ -219,6 +219,19 @@ export async function POST(request: NextRequest) {
             continue;
           }
 
+          const probabilities = prediction.forecast.probabilities;
+          const outcomeValues = [probabilities.homeWin, probabilities.draw, probabilities.awayWin];
+          const probabilityTotal = outcomeValues.reduce((sum, value) => sum + value, 0);
+          const expectedHomeGoals = prediction.expectedHomeGoals;
+          const expectedAwayGoals = prediction.expectedAwayGoals;
+          if (!outcomeValues.every(value => Number.isFinite(value) && value >= 0 && value <= 1) ||
+              Math.abs(probabilityTotal - 1) > 0.02 ||
+              !Number.isFinite(expectedHomeGoals) || expectedHomeGoals < 0 ||
+              !Number.isFinite(expectedAwayGoals) || expectedAwayGoals < 0) {
+            errors.push({ competitionKey: competition.key, matchId, message: "Forecast failed probability or expected-goals validation and was not saved." });
+            continue;
+          }
+
           const expectedGoals = {
             home: prediction.expectedHomeGoals,
             away: prediction.expectedAwayGoals,
