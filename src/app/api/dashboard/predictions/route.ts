@@ -23,6 +23,9 @@ type MatchRow = {
   homeTeamId?: string;
   awayTeamId?: string;
   kickoffAt?: string;
+  status?: string;
+  homeScore?: number;
+  awayScore?: number;
 };
 type TeamRow = { providerId?: string; name?: string; shortName?: string };
 
@@ -98,6 +101,9 @@ export async function GET() {
         featureSnapshot: parseJson(row.featureSnapshot),
         competitionKey: match?.competitionKey || "",
         kickoffAt: match?.kickoffAt || null,
+        status: match?.status || "",
+        homeScore: Number.isInteger(match?.homeScore) ? match?.homeScore : null,
+        awayScore: Number.isInteger(match?.awayScore) ? match?.awayScore : null,
         homeTeamId: match?.homeTeamId || "",
         awayTeamId: match?.awayTeamId || "",
         homeTeamName: match?.homeTeamId ? teamNames.get(match.homeTeamId) || match.homeTeamId : "Home team",
