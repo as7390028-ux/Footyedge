@@ -69,7 +69,7 @@ function emptySplit(): TeamSplit {
 }
 
 function isFinished(match: CompletedMatch): boolean {
-  return FINISHED_STATUSES.has(match.status.trim().toLowerCase().replace(/[\\s_-]+/g, "")) &&
+  return FINISHED_STATUSES.has(match.status.trim().toLowerCase().replace(/[\s_-]+/g, "")) &&
     Number.isInteger(match.homeScore) && Number.isInteger(match.awayScore) &&
     match.homeScore !== null && match.awayScore !== null &&
     match.homeScore >= 0 && match.awayScore >= 0;
