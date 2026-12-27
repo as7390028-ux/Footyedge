@@ -92,9 +92,12 @@ export async function GET() {
 
     summary.teams = teamIds.size;
 
-    return NextResponse.json({ ok: true, summary });
+    return NextResponse.json({ ok: true, summary }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unable to load dashboard summary.";
-    return NextResponse.json({ ok: false, error: message }, { status: 500 });
+    console.error("Dashboard summary request failed.", error);
+    return NextResponse.json(
+      { ok: false, error: "Dashboard summary is temporarily unavailable. Please try again." },
+      { status: 500, headers: { "Cache-Control": "private, no-store" } }
+    );
   }
 }
