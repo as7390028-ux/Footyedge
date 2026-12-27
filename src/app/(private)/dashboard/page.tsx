@@ -156,6 +156,7 @@ export default function DashboardPage() {
   const [predictionRowsLoading, setPredictionRowsLoading] = useState(false);
   const [predictionRowsError, setPredictionRowsError] = useState<string | null>(null);
   const [teamAnalytics, setTeamAnalytics] = useState<TeamAnalyticsRow[]>([]);
+  const [teamSearch, setTeamSearch] = useState("");
   const [teamAnalyticsLoading, setTeamAnalyticsLoading] = useState(false);
   const [teamAnalyticsError, setTeamAnalyticsError] = useState<string | null>(null);
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
@@ -206,6 +207,7 @@ export default function DashboardPage() {
   const [predictionError, setPredictionError] = useState<string | null>(null);
   const matchView = active === "Live centre" ? "live" : active === "Fixtures & results" ? fixtureMode : active === "Match centre" ? "all" : null;
   const selectedMatch = matchRecords.find(match => (match.providerId || match.$id) === selectedMatchId) || null;
+  const filteredTeams = teamAnalytics.filter(team => team.teamName.toLocaleLowerCase().includes(teamSearch.trim().toLocaleLowerCase()));
   const evaluatedPredictions = predictionRows.filter(row => ["finished", "played", "match finished", "full time", "fulltime", "ft", "completed", "aet", "after extra time", "afterextratime", "pen", "after penalties", "afterpenalties"].includes((row.status || "").toLowerCase().replace(/[\s_-]+/g, " ")) && Number.isInteger(row.homeScore) && Number.isInteger(row.awayScore));
   const scoredPredictions = evaluatedPredictions.filter(row => hasValidOutcomeProbabilities(row.probabilities));
   const correctOutcomePredictions = scoredPredictions.filter(row => { const p = row.probabilities!; const predicted = p.homeWin! >= p.draw! && p.homeWin! >= p.awayWin! ? "H" : p.draw! >= p.awayWin! ? "D" : "A"; const actual = (row.homeScore as number) > (row.awayScore as number) ? "H" : (row.homeScore as number) < (row.awayScore as number) ? "A" : "D"; return predicted === actual; });
@@ -510,7 +512,7 @@ export default function DashboardPage() {
             {teamAnalyticsLoading && <div className="empty-panel"><p className="empty-copy">Loading teams…</p></div>}
             {teamAnalyticsError && <div className="prediction-alert prediction-alert-error">{teamAnalyticsError}</div>}
             {!teamAnalyticsLoading && !teamAnalyticsError && teamAnalytics.length === 0 && <EmptyPanel title="No verified teams available" detail="The directory will populate when approved 2026/27 match records are available."/>}
-            {teamAnalytics.length > 0 && <div className="standings-wrap"><table className="standings-table"><thead><tr><th>TEAM</th><th>MATCHES</th><th>HOME · AWAY</th><th>GOALS FOR</th><th>GOALS AGAINST</th><th>GOALS / MATCH</th></tr></thead><tbody>{teamAnalytics.map(team => <tr key={team.teamId}><td><strong>{team.teamName}</strong></td><td>{team.played}</td><td>{team.homePlayed} · {team.awayPlayed}</td><td>{team.goalsFor}</td><td>{team.goalsAgainst}</td><td>{team.goalsForPerMatch.toFixed(2)}</td></tr>)}</tbody></table></div>}
+            <label className="team-search-label">SEARCH TEAMS<input aria-label="Search teams" type="search" value={teamSearch} onChange={event => setTeamSearch(event.target.value)} placeholder="Search by club name" className="team-search-input" /></label>{teamAnalytics.length > 0 && (filteredTeams.length > 0 ? <div className="standings-wrap"><table className="standings-table"><thead><tr><th>TEAM</th><th>MATCHES</th><th>HOME · AWAY</th><th>GOALS FOR</th><th>GOALS AGAINST</th><th>GOALS / MATCH</th></tr></thead><tbody>{filteredTeams.map(team => <tr key={team.teamId}><td><strong>{team.teamName}</strong></td><td>{team.played}</td><td>{team.homePlayed} · {team.awayPlayed}</td><td>{team.goalsFor}</td><td>{team.goalsAgainst}</td><td>{team.goalsForPerMatch.toFixed(2)}</td></tr>)}</tbody></table></div> : <EmptyPanel title="No matching teams" detail="Try another club name or clear the search field."/>)}
             <p className="prediction-note">Directory entries are derived from season match data; no player scouting profiles are included.</p>
             </section> : active === "Team analytics" ? <section className="panel full-panel">
             <div className="panel-header"><div><div className="panel-kicker">2026/27 TEAM PERFORMANCE</div><h2>Team analytics</h2><p>Completed-match goals and available expected-goals data, with home and away splits.</p></div><span className="count-pill">{teamAnalytics.length} TEAMS</span></div>
