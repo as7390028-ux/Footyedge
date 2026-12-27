@@ -18,7 +18,7 @@
 <main class="main"><header class="top"><span id="crumb">OVERVIEW / DASHBOARD</span><span class="season">2026/27 SEASON</span></header><div class="content">
 <section id="overview" class="page"><div class="heading"><div><div class="eyebrow">FOOTBALL DATA WORKSPACE</div><h1>Overview</h1><p class="sub">Fixtures, results, competition tables and team statistics.</p></div></div>
 <div class="grid"><article class="card"><div class="label">SEASON</div><div class="value">26/27</div><div class="hint">Current production scope</div></article><article class="card"><div class="label">COMPETITIONS</div><div class="value">11</div><div class="hint">Approved competitions</div></article><article class="card"><div class="label">DATA ACCESS</div><div class="value" style="font-size:20px">Public site</div><div class="hint">No login required</div></article><article class="card"><div class="label">STATISTICS</div><div class="value" style="font-size:20px">Coming soon</div><div class="hint">Awaiting safe public data feed</div></article></div>
-<div class="columns"><article class="panel"><div class="eyebrow">MATCH CENTRE</div><h2>Football, clearly presented.</h2><p>Browse season fixtures and completed results, compare competition standings, and explore team performance statistics. This site is designed for mobile and desktop.</p><div class="empty">Live match and database-backed statistics will appear once a public read-only data feed is configured. No sample scores or invented statistics are displayed.</div></article><article class="panel"><div class="eyebrow">COVERAGE</div><h2>Competitions</h2><div class="league-list"><div class="league">Premier League</div><div class="league">La Liga</div><div class="league">Bundesliga</div><div class="league">Serie A</div><div class="league">Ligue 1</div><div class="league">Champions League</div><div class="league">Europa League</div><div class="league">Conference League</div><div class="league">Süper Lig</div><div class="league">Eredivisie</div><div class="league">Saudi Pro League</div></div></article></div></section>
+<div class="columns"><article class="panel"><div class="eyebrow">MATCH CENTRE</div><h2>Football, clearly presented.</h2><p>Browse season fixtures and completed results, compare competition standings, and explore team performance statistics. This site is designed for mobile and desktop.</p><div class="empty">Database requests are paused to protect the exhausted read quota. Load a previously exported, verified Footyedge JSON file below. This works locally in your browser and makes no database requests.</div><div style="margin-top:14px"><label class="label" for="dataset-file">LOAD VERIFIED MATCH DATA (JSON)</label><input id="dataset-file" type="file" accept=".json,application/json" style="display:block;width:100%;margin-top:8px;padding:10px;background:#080808;color:#eee;border:1px solid #333;border-radius:5px"><p id="dataset-status" class="hint">Expected format: { "matches": [...], "teams": [...] }. Data stays in this browser session.</p></div></article><article class="panel"><div class="eyebrow">COVERAGE</div><h2>Competitions</h2><div class="league-list"><div class="league">Premier League</div><div class="league">La Liga</div><div class="league">Bundesliga</div><div class="league">Serie A</div><div class="league">Ligue 1</div><div class="league">Champions League</div><div class="league">Europa League</div><div class="league">Conference League</div><div class="league">Süper Lig</div><div class="league">Eredivisie</div><div class="league">Saudi Pro League</div></div></article></div></section>
 <section id="fixtures" class="page" hidden><div class="heading"><div><div class="eyebrow">MATCH CENTRE</div><h1>Fixtures & results</h1><p class="sub">Scheduled matches and completed 2026/27 results.</p></div></div><article class="panel"><div class="empty">Fixture feed is not connected yet.<br>Verified match records will be shown here when the public data feed is configured.</div></article></section>
 <section id="competitions" class="page" hidden><div class="heading"><div><div class="eyebrow">LEAGUE TABLES</div><h1>Competitions</h1><p class="sub">Standings calculated from completed match results.</p></div></div><article class="panel"><div class="empty">Competition standings are awaiting the public read-only data feed. No table positions are fabricated.</div></article></section>
 <section id="teams" class="page" hidden><div class="heading"><div><div class="eyebrow">TEAM PERFORMANCE</div><h1>Team statistics</h1><p class="sub">Descriptive goals, home/away splits and available xG data.</p></div></div><article class="panel"><div class="empty">Team statistics are awaiting the public read-only data feed. Historical totals and averages will be displayed only when verified.</div></article></section>
@@ -45,9 +45,8 @@ if(calcButton)calcButton.addEventListener('click',()=>{
  out.innerHTML='<div class="table-wrap"><table><thead><tr><th>TEAM</th><th>GOALS SCORED / MATCH</th><th>GOALS CONCEDED / MATCH</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+r[0]+'</td><td>'+r[1].toFixed(2)+'</td><td>'+r[2].toFixed(2)+'</td></tr>').join('')+'</tbody></table></div>';
 });
 </script>
-<script type="module">
-import { Client, TablesDB, Query } from "https://cdn.jsdelivr.net/npm/appwrite@25.2.0/+esm";
-const APPWRITE={endpoint:"https://sgp.cloud.appwrite.io/v1",projectId:"6b24fef5000f5d237cd9",databaseId:"football_lab",season:"2026/27"};
+<script>
+const cache={matches:[],teams:new Map()};
 const competitions=[
 ["premier-league","Premier League"],["la-liga","La Liga"],["bundesliga","Bundesliga"],["serie-a","Serie A"],["ligue-1","Ligue 1"],["uefa-champions-league","UEFA Champions League"],["uefa-europa-league","UEFA Europa League"],["uefa-conference-league","UEFA Conference League"],["super-lig","Süper Lig"],["eredivisie","Eredivisie"],["saudi-pro-league","Saudi Pro League"]
 ];
@@ -57,34 +56,6 @@ const cache={matches:null,teams:null};
 const norm=s=>String(s||"").trim().toLowerCase().replace(/[\\s_-]+/g,"");
 const finished=new Set(["finished","played","matchfinished","ft","fulltime","completed","aet","afterextratime","pen","afterpenalties"]);
 const upcoming=new Set(["scheduled","upcoming","notstarted","ns","fixture","timed","tbd","pending"]);
-async function readTable(tableId,competitionKey,filterSeason=true){
- let rows=[],cursor;
- for(let pageNo=0;pageNo<40;pageNo++){
-  const queries=[...(filterSeason?[Query.equal("season",APPWRITE.season)]:[]),...(competitionKey?[Query.equal("competitionKey",competitionKey)]:[]),Query.limit(100),...(cursor?[Query.cursorAfter(cursor)]:[])];
-  const page=await db.listRows({databaseId:APPWRITE.databaseId,tableId,queries});
-  const batch=page.rows||[];rows.push(...batch);
-  if(batch.length<100)break;
-  cursor=batch[batch.length-1]?.$id;if(!cursor)break;
- }
- return rows;
-}
-async function load(){
- const [matchGroups,teams]=await Promise.all([
-  Promise.all(competitions.map(async ([key,name])=>({key,name,rows:await readTable("matches",key)}))),
-  readTable("teams",null,false)
- ]);
- const byId=new Map();
- for(const t of teams)if(t.providerId)byId.set(String(t.providerId),t.shortName||t.name||String(t.providerId));
- const unique=new Map();
- for(const group of matchGroups)for(const m of group.rows){
-  if(m.season!==APPWRITE.season||m.competitionKey!==group.key)continue;
-  const k=String(m.providerId||m.$id),old=unique.get(k);
-  if(!old||Date.parse(m.$updatedAt||"")>Date.parse(old.$updatedAt||""))unique.set(k,{...m,competitionName:group.name});
- }
- cache.matches=[...unique.values()].map(m=>({...m,homeLabel:byId.get(String(m.homeTeamId))||m.homeTeamName||m.homeTeamId||"Home",awayLabel:byId.get(String(m.awayTeamId))||m.awayTeamName||m.awayTeamId||"Away"}));
- cache.teams=byId;
- renderAll();
-}
 const esc=s=>String(s??"—").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const date=s=>{const d=new Date(s||"");return Number.isNaN(d.getTime())?"Date TBC":d.toLocaleString(undefined,{dateStyle:"medium",timeStyle:"short"});};
 function selectHtml(id){return '<select id="'+id+'" style="background:#151515;color:#eee;border:1px solid #333;padding:9px;border-radius:5px;margin:12px 0;width:100%;max-width:360px">'+competitions.map(([k,n])=>'<option value="'+k+'">'+esc(n)+'</option>').join("")+'</select>';}
@@ -131,11 +102,25 @@ function renderSection(id){
   else document.getElementById("team-data").innerHTML='<p class="sub">'+done.length+' completed matches used · goals only, no forecasts</p>'+(sorted.length?table(["TEAM","P","GF","GA","HOME GF","HOME GA","AWAY GF","AWAY GA","GF/M"],sorted.map(t=>'<tr><td>'+esc(t.name)+'</td><td>'+t.p+'</td><td>'+t.gf+'</td><td>'+t.ga+'</td><td>'+t.hgf+'</td><td>'+t.hga+'</td><td>'+t.agf+'</td><td>'+t.aga+'</td><td>'+(t.p?(t.gf/t.p).toFixed(2):"—")+'</td></tr>').join("")):'<div class="empty">No completed match data available.</div>');
  }
 }
-function showLoadError(error){
- console.error("Public Appwrite data load failed",error);
- for(const selector of ["#fixtures .panel","#competitions .panel","#teams .panel"])document.querySelector(selector).innerHTML='<div class="empty">Unable to read the Appwrite database. Check that public read permission is enabled for the required tables and that the website hostname is registered as an Appwrite Web platform. No API key is used by this site.<br><br>'+esc(error?.message||"Connection error")+'</div>';
+function acceptDataset(data){
+ if(!data||!Array.isArray(data.matches)||!Array.isArray(data.teams))throw new Error('JSON must contain matches and teams arrays.');
+ const teamMap=new Map();
+ for(const t of data.teams){const id=t.providerId??t.$id??t.id;if(id!=null)teamMap.set(String(id),t.shortName||t.name||String(id));}
+ const unique=new Map();
+ for(const m of data.matches){if(m.season!=="2026/27")continue;if(!competitions.some(([key])=>key===m.competitionKey))continue;const key=String(m.providerId??m.$id??m.id??'');if(!key)continue;unique.set(key,m);}
+ cache.teams=teamMap;
+ cache.matches=[...unique.values()].map(m=>({...m,homeLabel:teamMap.get(String(m.homeTeamId))||m.homeTeamName||m.homeTeamId||"Home",awayLabel:teamMap.get(String(m.awayTeamId))||m.awayTeamName||m.awayTeamId||"Away"}));
+ renderAll();
+ document.getElementById('dataset-status').textContent='Loaded '+cache.matches.length+' verified 2026/27 match records from a local file. No database requests were made.';
 }
-load().catch(showLoadError);
-setInterval(()=>load().catch(showLoadError),600000);
+document.getElementById('dataset-file').addEventListener('change',async event=>{
+ const file=event.target.files?.[0];if(!file)return;
+ const status=document.getElementById('dataset-status');
+ try{const data=JSON.parse(await file.text());acceptDataset(data);}
+ catch(error){status.textContent='Could not load file: '+(error?.message||'Invalid JSON');}
+});
+document.getElementById("dc-baseline").textContent="Database reads are paused. Load a verified local JSON export to calculate retrospective diagnostics.";
+document.getElementById("dc-scores").textContent="No dataset loaded.";
+document.getElementById("dc-low").textContent="No dataset loaded.";
 </script>
 </body></html>
