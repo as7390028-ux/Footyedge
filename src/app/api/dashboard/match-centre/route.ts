@@ -1,0 +1,76 @@
+import { NextRequest, NextResponse } from "next/server";
+import { Query } from "node-appwrite";
+import { ALLOWED_COMPETITIONS, ACTIVE_SEASON, isQuarantinedMatchId } from "@/lib/competitions";
+import { getAuthenticatedMember, getTablesDB, resolveTableId } from "@/lib/appwrite/tablesdb";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+type MatchDataRow = Record<string, unknown> & { $id: string; matchId?: string; providerId?: string; season?: string; competitionKey?: string };
+
+const DETAIL_TABLES = [
+  ["match_events", "events"],
+  ["match_lineups", "lineups"],
+  ["shots", "shots"],
+  ["team_match_stats", "teamStats"]
+] as const;
+
+export async function GET(request: NextRequest) {
+  const member = await getAuthenticatedMember();
+  if (!member) return NextResponse.json({ ok: false, error: "Authentication and approved membership are required." }, { status: 401 });
+
+  const matchId = request.nextUrl.searchParams.get("matchId")?.trim();
+  const competitionKey = request.nextUrl.searchParams.get("competitionKey")?.trim();
+  if (!matchId || matchId.length > 128 || !competitionKey || !ALLOWED_COMPETITIONS.some(item => item.key === competitionKey)) {
+    return NextResponse.json({ ok: false, error: "A valid matchId and approved competitionKey are required." }, { status: 400 });
+  }
+  if (isQuarantinedMatchId(matchId)) {
+    return NextResponse.json({ ok: false, error: "This match is excluded from production analytics." }, { status: 400 });
+  }
+
+  try {
+    const { tablesDB, databaseId } = getTablesDB();
+    const detail: Record<string, MatchDataRow[]> = {};
+    const unavailable: string[] = [];
+
+    await Promise.all(DETAIL_TABLES.map(async ([tableKey, outputKey]) => {
+      const tableId = resolveTableId(tableKey);
+      if (!tableId) {
+        detail[outputKey] = [];
+        unavailable.push(tableKey);
+        return;
+      }
+      try {
+        const page = await tablesDB.listRows({
+          databaseId,
+          tableId,
+          queries: [
+            Query.equal("season", ACTIVE_SEASON),
+            Query.equal("competitionKey", competitionKey),
+            Query.equal("matchId", matchId),
+            Query.limit(100)
+          ]
+        });
+        detail[outputKey] = ((page.rows || []) as unknown as MatchDataRow[]).filter(row =>
+          row.season === ACTIVE_SEASON && row.competitionKey === competitionKey &&
+          (row.matchId === matchId || row.providerId === matchId)
+        );
+      } catch {
+        detail[outputKey] = [];
+        unavailable.push(tableKey);
+      }
+    }));
+
+    return NextResponse.json({
+      ok: true,
+      season: ACTIVE_SEASON,
+      matchId,
+      competitionKey,
+      ...detail,
+      unavailable
+    }, { headers: { "Cache-Control": "private, no-store" } });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Match details could not be loaded.";
+    return NextResponse.json({ ok: false, error: message }, { status: 500 });
+  }
+}
