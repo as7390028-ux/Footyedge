@@ -13,7 +13,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const MODEL_NAME = "footyedge-xg-poisson";
-const MODEL_VERSION = "0.2.0";
+const MODEL_VERSION = "0.3.0";
 const PAGE_SIZE = 100;
 const UPCOMING_STATUSES = new Set(["scheduled", "upcoming", "notstarted", "ns", "fixture", "timed", "tbd", "pending"]);
 
