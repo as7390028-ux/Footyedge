@@ -16,7 +16,7 @@ const finished=new Set(["finished","played","matchfinished","ft","fulltime","com
 const state={matches:[],teams:new Map(),tableRows:[],teamRows:[]};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"—").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const isDone=m=>finished.has(String(m.status||"").toLowerCase().replace(/[\s_-]+/g,""))&&Number.isInteger(Number(m.homeScore))&&Number.isInteger(Number(m.awayScore))&&m.homeScore!==""&&m.awayScore!=="";
+const isDone=m=>finished.has(String(m.status||"").toLowerCase().replace(/[\s_-]+/g,""))&&m.homeScore!==null&&m.homeScore!==undefined&&m.awayScore!==null&&m.awayScore!==undefined&&String(m.homeScore).trim()!==""&&String(m.awayScore).trim()!==""&&Number.isInteger(Number(m.homeScore))&&Number.isInteger(Number(m.awayScore));
 function fillSelect(id){$(id).innerHTML=competitions.map(([k,n])=>'<option value="'+k+'">'+esc(n)+'</option>').join("");}
 ["league-select","team-league-select"].forEach(fillSelect);
 $("competition-list").textContent=competitions.map(x=>x[1]).join(" · ");
