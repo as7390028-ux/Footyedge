@@ -198,7 +198,8 @@ export async function POST(request: NextRequest) {
             competitionKey: competition.key,
             season: ACTIVE_SEASON,
             homeTeamId: fixture.homeTeamId as string,
-            awayTeamId: fixture.awayTeamId as string
+            awayTeamId: fixture.awayTeamId as string,
+            kickoffAt: fixture.kickoffAt as string
           });
           if (!prediction) {
             skippedInsufficientData += 1;
