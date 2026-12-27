@@ -132,7 +132,9 @@ export async function POST(request: NextRequest) {
         kickoffAt: row.kickoffAt || "",
         status: row.status || "",
         homeScore: Number.isInteger(row.homeScore) ? row.homeScore as number : null,
-        awayScore: Number.isInteger(row.awayScore) ? row.awayScore as number : null
+        awayScore: Number.isInteger(row.awayScore) ? row.awayScore as number : null,
+        homeXg: null,
+        awayXg: null
       })), statsRows).map(match => ({
         competitionKey: match.competitionKey || competition.key,
         season: match.season || "",
