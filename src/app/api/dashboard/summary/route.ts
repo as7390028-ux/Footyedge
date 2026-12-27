@@ -82,20 +82,23 @@ export async function GET() {
 
     summary.teams = teamIds.size;
 
-    let predictionCursor: string | undefined;
-    while (true) {
-      const queries = [
-        Query.limit(100),
-        ...(predictionCursor ? [Query.cursorAfter(predictionCursor)] : [])
-      ];
-      const page = await tablesDB.listRows({ databaseId, tableId: predictionsTableId, queries });
-      const rows = page.rows || [];
-      summary.predictions += rows.filter((row: Record<string, unknown>) =>
-        typeof row.matchId === "string" && matchIds.has(row.matchId)
-      ).length;
-      if (rows.length < 100) break;
-      predictionCursor = rows[rows.length - 1]?.$id;
-      if (!predictionCursor) throw new Error("Prediction pagination stopped because the last row had no ID.");
+    const activeMatchIds = [...matchIds];
+    for (let index = 0; index < activeMatchIds.length; index += 100) {
+      const batchIds = activeMatchIds.slice(index, index + 100);
+      let predictionCursor: string | undefined;
+      while (true) {
+        const queries = [
+          Query.equal("matchId", batchIds),
+          Query.limit(100),
+          ...(predictionCursor ? [Query.cursorAfter(predictionCursor)] : [])
+        ];
+        const page = await tablesDB.listRows({ databaseId, tableId: predictionsTableId, queries });
+        const rows = page.rows || [];
+        summary.predictions += rows.length;
+        if (rows.length < 100) break;
+        predictionCursor = rows[rows.length - 1]?.$id;
+        if (!predictionCursor) throw new Error("Prediction pagination stopped because the last row had no ID.");
+      }
     }
 
     return NextResponse.json({ ok: true, summary });
