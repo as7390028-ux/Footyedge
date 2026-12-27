@@ -84,11 +84,24 @@ export async function GET(request: NextRequest) {
       if (!match.providerId) continue;
       teamsByMatch.set(match.providerId, new Set([match.homeTeamId, match.awayTeamId].filter((id): id is string => typeof id === "string" && id.length > 0)));
     }
-    const statsByMatch = new Map<string, Map<string, Record<string, unknown>>>();
+    const latestStats = new Map<string, StatRow>();
     for (const stat of stats) {
       const matchId = String(stat.matchId || "");
       const teamId = String(stat.teamId || "");
       if (!matchIds.has(matchId) || !teamsByMatch.get(matchId)?.has(teamId) || !["full", "all", "full match", "full time", "fulltime"].includes(normalize(stat.period))) continue;
+      const key = matchId + ":" + teamId;
+      const previous = latestStats.get(key);
+      const updatedAt = Date.parse(String(stat.$updatedAt || ""));
+      const previousUpdatedAt = Date.parse(String(previous?.$updatedAt || ""));
+      if (!previous || (Number.isFinite(updatedAt) && (!Number.isFinite(previousUpdatedAt) || updatedAt > previousUpdatedAt)) ||
+          (updatedAt === previousUpdatedAt && stat.$id.localeCompare(previous.$id) > 0)) {
+        latestStats.set(key, stat);
+      }
+    }
+    const statsByMatch = new Map<string, Map<string, Record<string, unknown>>>();
+    for (const stat of latestStats.values()) {
+      const matchId = String(stat.matchId || "");
+      const teamId = String(stat.teamId || "");
       const byTeam = statsByMatch.get(matchId) || new Map<string, Record<string, unknown>>();
       byTeam.set(teamId, parseMetrics(stat.metrics));
       statsByMatch.set(matchId, byTeam);
