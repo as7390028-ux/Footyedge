@@ -68,7 +68,13 @@ export async function GET(request: NextRequest) {
       matches.push(...matchRows as MatchRow[]);
       stats.push(...statRows as StatRow[]);
     }
-    const validMatches = matches.filter(row => row.season === ACTIVE_SEASON && row.competitionKey && (!row.providerId || !isQuarantinedMatchId(row.providerId)));
+    const uniqueMatches = new Map<string, MatchRow>();
+    for (const match of matches) {
+      if (match.season !== ACTIVE_SEASON || !match.competitionKey || (match.providerId && isQuarantinedMatchId(match.providerId))) continue;
+      const key = match.providerId || match.$id;
+      if (!uniqueMatches.has(key)) uniqueMatches.set(key, match);
+    }
+    const validMatches = [...uniqueMatches.values()];
     const matchIds = new Set(validMatches.map(row => row.providerId).filter((id): id is string => typeof id === "string"));
     const teamIds = [...new Set(validMatches.flatMap(row => [row.homeTeamId, row.awayTeamId]).filter((id): id is string => typeof id === "string" && id.length > 0))];
     const teamNames = new Map<string, string>();
