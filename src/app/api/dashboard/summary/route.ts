@@ -37,6 +37,7 @@ export async function GET() {
     const { tablesDB, databaseId } = getTablesDB();
     const teamIds = new Set<string>();
     const matchIds = new Set<string>();
+    const uniqueMatches = new Map<string, MatchRow>();
     const summary = {
       season: ACTIVE_SEASON,
       competitions: ALLOWED_COMPETITIONS.length,
@@ -63,21 +64,33 @@ export async function GET() {
         for (const row of rows) {
           if (row.season !== ACTIVE_SEASON || row.competitionKey !== competition.key) continue;
           if (row.providerId && isQuarantinedMatchId(row.providerId)) continue;
-          summary.matches += 1;
-          if (row.providerId) matchIds.add(row.providerId);
-          const status = normalizeStatus(row.status);
-          if (LIVE_STATUSES.has(status)) summary.liveMatches += 1;
-          if (UPCOMING_STATUSES.has(status) && row.kickoffAt && Date.parse(row.kickoffAt) > Date.now()) summary.upcomingFixtures += 1;
-          if (FINISHED_STATUSES.has(status)) summary.completedMatches += 1;
-          if (row.homeTeamId) teamIds.add(row.homeTeamId);
-          if (row.awayTeamId) teamIds.add(row.awayTeamId);
-          if (row.$updatedAt && (!summary.lastUpdatedAt || Date.parse(row.$updatedAt) > Date.parse(summary.lastUpdatedAt))) {
-            summary.lastUpdatedAt = row.$updatedAt;
+          const identity = row.providerId || row.$id;
+          const previous = uniqueMatches.get(identity);
+          const updatedAt = Date.parse(row.$updatedAt || "");
+          const previousUpdatedAt = Date.parse(previous?.$updatedAt || "");
+          if (!previous ||
+              (Number.isFinite(updatedAt) && (!Number.isFinite(previousUpdatedAt) || updatedAt > previousUpdatedAt)) ||
+              (updatedAt === previousUpdatedAt && row.$id.localeCompare(previous.$id) > 0)) {
+            uniqueMatches.set(identity, row);
           }
         }
         if (rows.length < 100) break;
         cursor = rows[rows.length - 1]?.$id;
         if (!cursor) throw new Error("Match pagination stopped because the last row had no ID.");
+      }
+    }
+
+    for (const row of uniqueMatches.values()) {
+      summary.matches += 1;
+      if (row.providerId) matchIds.add(row.providerId);
+      const status = normalizeStatus(row.status);
+      if (LIVE_STATUSES.has(status)) summary.liveMatches += 1;
+      if (UPCOMING_STATUSES.has(status) && row.kickoffAt && Date.parse(row.kickoffAt) > Date.now()) summary.upcomingFixtures += 1;
+      if (FINISHED_STATUSES.has(status)) summary.completedMatches += 1;
+      if (row.homeTeamId) teamIds.add(row.homeTeamId);
+      if (row.awayTeamId) teamIds.add(row.awayTeamId);
+      if (row.$updatedAt && (!summary.lastUpdatedAt || Date.parse(row.$updatedAt) > Date.parse(summary.lastUpdatedAt))) {
+        summary.lastUpdatedAt = row.$updatedAt;
       }
     }
 
