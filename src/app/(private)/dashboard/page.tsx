@@ -363,7 +363,7 @@ export default function DashboardPage() {
     <div className="app-shell">
       <a className="skip-link" href="#main-content">Skip to main content</a>
       {mobileOpen && <button className="mobile-scrim" aria-label="Close navigation" onClick={() => setMobileOpen(false)} />}
-      <aside className={`sidebar ${mobileOpen ? "sidebar-open" : ""}`}>
+      <aside id="primary-navigation" aria-label="Primary navigation" className={`sidebar ${mobileOpen ? "sidebar-open" : ""}`}>
         <div className="brand-row">
           <div className="brand-mark">F<span>.</span></div>
           <div><div className="brand-name">FOOTYEDGE</div><div className="brand-sub">FOOTBALL STATISTICS</div></div>
@@ -390,7 +390,7 @@ export default function DashboardPage() {
 
       <main className="main-area" id="main-content" tabIndex={-1}>
         <header className="topbar">
-          <div className="topbar-left"><button className="icon-button mobile-menu" onClick={() => setMobileOpen(true)} aria-label="Open navigation"><Menu size={19}/></button><div className="breadcrumb">Workspace <span>/</span> <strong>{active}</strong></div></div>
+          <div className="topbar-left"><button className="icon-button mobile-menu" onClick={() => setMobileOpen(true)} aria-label="Open navigation" aria-controls="primary-navigation" aria-expanded={mobileOpen}><Menu size={19}/></button><div className="breadcrumb">Workspace <span>/</span> <strong>{active}</strong></div></div>
           <div className="topbar-actions"><div className="season-pill"><span/>2026/27 SEASON</div><button className="icon-button" aria-label="Help"><CircleHelp size={17}/></button><button className="icon-button notification-button" aria-label="Notifications"><Bell size={17}/></button><div className="top-avatar">A</div></div>
         </header>
 
