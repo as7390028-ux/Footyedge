@@ -212,10 +212,6 @@ export default function DashboardPage() {
   const exactScoreHits = evaluatedPredictions.filter(row => row.expectedGoals?.mostLikelyScore?.homeGoals === row.homeScore && row.expectedGoals?.mostLikelyScore?.awayGoals === row.awayScore).length;
 
   useEffect(() => {
-    setMatchPage(0);
-  }, [active, selectedCompetitionKey, fixtureMode]);
-
-  useEffect(() => {
     if (!matchView) return;
     let mounted = true;
     const loadMatches = async () => {
