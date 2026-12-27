@@ -28,8 +28,7 @@ export async function GET() {
   if (!member) return NextResponse.json({ ok: false, error: "Authentication and approved membership are required." }, { status: 401 });
 
   const matchesTableId = resolveTableId("matches");
-  const predictionsTableId = resolveTableId("prediction_runs");
-  if (!matchesTableId || !predictionsTableId) {
+  if (!matchesTableId) {
     return NextResponse.json({ ok: false, error: "Dashboard tables are not configured." }, { status: 500 });
   }
 
@@ -46,7 +45,6 @@ export async function GET() {
       upcomingFixtures: 0,
       completedMatches: 0,
       teams: 0,
-      predictions: 0,
       lastUpdatedAt: null as string | null
     };
 
@@ -95,25 +93,6 @@ export async function GET() {
     }
 
     summary.teams = teamIds.size;
-
-    const activeMatchIds = [...matchIds];
-    for (let index = 0; index < activeMatchIds.length; index += 100) {
-      const batchIds = activeMatchIds.slice(index, index + 100);
-      let predictionCursor: string | undefined;
-      while (true) {
-        const queries = [
-          Query.equal("matchId", batchIds),
-          Query.limit(100),
-          ...(predictionCursor ? [Query.cursorAfter(predictionCursor)] : [])
-        ];
-        const page = await tablesDB.listRows({ databaseId, tableId: predictionsTableId, queries });
-        const rows = page.rows || [];
-        summary.predictions += rows.length;
-        if (rows.length < 100) break;
-        predictionCursor = rows[rows.length - 1]?.$id;
-        if (!predictionCursor) throw new Error("Prediction pagination stopped because the last row had no ID.");
-      }
-    }
 
     return NextResponse.json({ ok: true, summary });
   } catch (error) {
