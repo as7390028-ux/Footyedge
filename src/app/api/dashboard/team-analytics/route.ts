@@ -10,7 +10,7 @@ type MatchRow = {
   $id: string; providerId?: string; season?: string; competitionKey?: string;
   homeTeamId?: string; awayTeamId?: string; homeScore?: number; awayScore?: number; status?: string;
 };
-type StatRow = { $id: string; season?: string; competitionKey?: string; matchId?: string; teamId?: string; period?: string; metrics?: string };
+type StatRow = { $id: string; $updatedAt?: string; season?: string; competitionKey?: string; matchId?: string; teamId?: string; period?: string; metrics?: string };
 type TeamRow = { providerId?: string; name?: string; shortName?: string };
 
 const FINISHED = new Set(["finished", "played", "matchfinished", "fulltime", "ft", "completed", "aet", "afterextratime", "pen", "afterpenalties"]);
@@ -126,13 +126,23 @@ export async function GET(request: NextRequest) {
       home.homeGoalsFor += match.homeScore as number; away.awayGoalsFor += match.awayScore as number;
     }
 
+    // Imports can leave duplicate full-match rows; count one deterministic row per match/team.
+    const latestStats = new Map<string, StatRow>();
     for (const stat of statRows) {
       if (!stat.matchId || !stat.teamId || !fullPeriod(stat.period)) continue;
       const teams = matchTeams.get(stat.matchId);
       if (!teams || (stat.teamId !== teams.home && stat.teamId !== teams.away)) continue;
+      const key = stat.matchId + ":" + stat.teamId;
+      const previous = latestStats.get(key);
+      if (!previous || Date.parse(stat.$updatedAt || "") > Date.parse(previous.$updatedAt || "")) {
+        latestStats.set(key, stat);
+      }
+    }
+    for (const stat of latestStats.values()) {
+      const teams = matchTeams.get(stat.matchId!)!;
       const xg = metric(parseMetrics(stat.metrics), ["xg", "expectedgoals", "expectedgoalsxg"]);
-      if (xg === null) continue;
-      const row = ensure(stat.teamId);
+      if (xg === null || xg < 0) continue;
+      const row = ensure(stat.teamId!);
       row.xgTotal += xg; row.xgMatches++;
       if (stat.teamId === teams.home) { row.homeXg += xg; row.homeXgMatches++; }
       else { row.awayXg += xg; row.awayXgMatches++; }
