@@ -41,7 +41,7 @@ const [matches, stats] = await Promise.all([
   listAll("team_match_stats")
 ]);
 
-const normalize = value => String(value ?? "").trim().toLowerCase().replace(/[_-]+/g, " ").replace(/\\s+/g, " ");
+const normalize = value => String(value ?? "").trim().toLowerCase().replace(/[\\s_-]+/g, " ");
 const isFinished = status => finishedStatuses.has(normalize(status));
 const fullPeriods = new Set(["full", "all", "full match", "full time", "fulltime"]);
 const fullStats = stats.filter(row => fullPeriods.has(normalize(row.period)));
