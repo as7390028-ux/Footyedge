@@ -49,6 +49,15 @@ function EmptyPanel({ title, detail }: { title: string; detail: string }) {
   return <div className="empty-panel"><div className="empty-icon"><Activity size={18}/></div><p className="empty-title">{title}</p><p className="empty-copy">{detail}</p></div>;
 }
 
+function readMetricEntries(value: unknown): [string, string][] {
+  if (typeof value !== "string") return [];
+  try {
+    const parsed = JSON.parse(value) as Record<string, unknown>;
+    return Object.entries(parsed).filter(([, item]) => item !== null && item !== undefined && typeof item !== "object")
+      .map(([key, item]) => [key.replace(/([A-Z])/g, " $1").replace(/_/g, " "), String(item)]);
+  } catch { return []; }
+}
+
 type MatchRecord = { $id: string; providerId?: string; competitionKey?: string; competitionName: string; homeTeamId?: string; awayTeamId?: string; homeTeamName?: string; awayTeamName?: string; kickoffAt?: string; status?: string; homeScore?: number; awayScore?: number; };
 type MatchCentreDetails = { events: Record<string, unknown>[]; lineups: Record<string, unknown>[]; shots: Record<string, unknown>[]; teamStats: Record<string, unknown>[]; unavailable: string[]; };
 
