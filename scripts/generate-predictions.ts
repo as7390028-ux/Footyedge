@@ -113,7 +113,7 @@ const summary = {
 
 for (const competition of ALLOWED_COMPETITIONS) {
   try {
-    const rows = await listCompetitionMatches(competition.key);
+    const [rows, statRows] = await Promise.all([listCompetitionMatches(competition.key), listCompetitionTeamStats(competition.key)]);
     summary.rowsRead += rows.length;
     for (const row of rows) {
       const status = (row.status || "blank").trim().toLowerCase().replace(/[\s-]+/g, "_");
