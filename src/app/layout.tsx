@@ -4,8 +4,8 @@ import { Providers } from "./providers";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Footyedge",
-  description: "Private 2026/27 football match statistics, results and predictions.",
+  title: { default: "Footyedge", template: "%s | Footyedge" },
+  description: "Private 2026/27 football match statistics, live scores, fixtures and results.",
   robots: { index: false, follow: false, noarchive: true }
 };
 
