@@ -99,9 +99,12 @@ export async function GET(request: NextRequest) {
 
     const table = [...standings.values()].map(row => ({ ...row, goalDifference: row.goalsFor - row.goalsAgainst }))
       .sort((a, b) => b.points - a.points || b.goalDifference - a.goalDifference || b.goalsFor - a.goalsFor || a.teamName.localeCompare(b.teamName));
-    return NextResponse.json({ ok: true, season: ACTIVE_SEASON, competitionKey: competition.key, competitionName: competition.name, table });
+    return NextResponse.json({ ok: true, season: ACTIVE_SEASON, competitionKey: competition.key, competitionName: competition.name, table }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unable to calculate league table.";
-    return NextResponse.json({ ok: false, error: message }, { status: 500 });
+    console.error("Standings request failed.", error);
+    return NextResponse.json(
+      { ok: false, error: "Unable to calculate league table. Please try again." },
+      { status: 500, headers: { "Cache-Control": "private, no-store" } }
+    );
   }
 }
