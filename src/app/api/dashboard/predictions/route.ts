@@ -88,7 +88,7 @@ export async function GET() {
         matchId: row.matchId || "",
         modelVersion: row.modelVersion || "unknown",
         generatedAt: row.generatedAt || null,
-        methodology: row.methodology || "",
+        methodology: row.methodology || "",\n        featureSnapshot: parseJson(row.featureSnapshot),
         competitionKey: match?.competitionKey || "",
         kickoffAt: match?.kickoffAt || null,
         homeTeamId: match?.homeTeamId || "",
