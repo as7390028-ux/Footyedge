@@ -35,7 +35,7 @@ function metricValue(metrics: unknown): number | null {
     const fields = parseObject(group);
     if (!fields) continue;
     for (const [key, raw] of Object.entries(fields)) {
-      if (key.trim().toLowerCase().replace(/[\\s-]+/g, "_") !== "expected_goals") continue;
+      if (key.trim().toLowerCase().replace(/[\s-]+/g, "_") !== "expected_goals") continue;
       const entry = parseObject(raw);
       const value = entry && Object.hasOwn(entry, "value") ? entry.value : raw;
       const numeric = typeof value === "number" ? value : Number(value);
@@ -46,7 +46,7 @@ function metricValue(metrics: unknown): number | null {
 }
 
 function isFullMatch(period: unknown): boolean {
-  const value = String(period ?? "").trim().toLowerCase().replace(/[\\s_-]+/g, " ");
+  const value = String(period ?? "").trim().toLowerCase().replace(/[\s_-]+/g, " ");
   return ["full", "all", "full match", "full time", "fulltime"].includes(value);
 }
 
