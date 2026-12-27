@@ -30,6 +30,29 @@ export async function GET(request: NextRequest) {
 
   try {
     const { tablesDB, databaseId } = getTablesDB();
+    const matchesTableId = resolveTableId("matches");
+    if (!matchesTableId) {
+      return NextResponse.json({ ok: false, error: "Matches table is not configured." }, { status: 500 });
+    }
+    const matchPage = await tablesDB.listRows({
+      databaseId,
+      tableId: matchesTableId,
+      queries: [
+        Query.equal("season", ACTIVE_SEASON),
+        Query.equal("competitionKey", competitionKey),
+        Query.equal("providerId", matchId),
+        Query.limit(1)
+      ]
+    });
+    const verifiedMatch = (matchPage.rows || []).find(row =>
+      row.season === ACTIVE_SEASON &&
+      row.competitionKey === competitionKey &&
+      row.providerId === matchId
+    );
+    if (!verifiedMatch) {
+      return NextResponse.json({ ok: false, error: "Match was not found in the approved 2026/27 competition scope." }, { status: 404 });
+    }
+
     const detail: Record<string, MatchDataRow[]> = {};
     const unavailable: string[] = [];
 
