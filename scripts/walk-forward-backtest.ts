@@ -81,11 +81,10 @@ async function main(){
  });
  const byCompetition=ALLOWED_COMPETITIONS.map(c=>{
   const rows=evaluated.filter(r=>r.competitionKey===c.key);
-  return {competitionKey:c.key,evaluated:rows.length,outcomeAccuracy:mean(rows.map(r=>r.actual===r.predicted)),brier:mean(rows.map(r=>r.brier)),goalsMAE:mean(rows.flatMap(r=>[r.homeGoalsError,r.awayGoalsError]))};
+  return {competitionKey:c.key,evaluated:rows.length,outcomeAccuracy:mean(rows.map(r=>Number(r.actual===r.predicted))),brier:mean(rows.map(r=>r.brier)),goalsMAE:mean(rows.flatMap(r=>[r.homeGoalsError,r.awayGoalsError]))};
  }).filter(r=>r.evaluated>0);
  const report={
   status:"success",mode:"read-only-walk-forward",season:ACTIVE_SEASON,model:"venue-split-goals-v1",
-  rowsRead:all.length,rowsByCompetition,statusCounts,sampleRows:all.slice(0,6).map(m=>({providerId:m.providerId,competitionKey:m.competitionKey,season:m.season,status:m.status,kickoffAt:m.kickoffAt,homeScore:m.homeScore,awayScore:m.awayScore})),
   rowsRead:all.length,rowsByCompetition,statusCounts,sampleRows:all.slice(0,6).map(m=>({providerId:m.providerId,competitionKey:m.competitionKey,season:m.season,status:m.status,kickoffAt:m.kickoffAt,homeScore:m.homeScore,awayScore:m.awayScore})),finishedMatchesAvailable:matches.length,evaluatedPredictions:evaluated.length,skippedInsufficientHistory:insufficient,
   metrics:{
    outcomeAccuracy:mean(evaluated.map(r=>Number(r.actual===r.predicted))),
