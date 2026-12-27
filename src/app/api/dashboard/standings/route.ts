@@ -75,20 +75,20 @@ export async function GET(request: NextRequest) {
       if (!cursor) throw new Error("Match pagination stopped because the last row had no ID.");
     }
 
-    if (teamsTableId) {
-      let teamCursor: string | undefined;
-      while (true) {
-        const queries = [Query.limit(100), ...(teamCursor ? [Query.cursorAfter(teamCursor)] : [])];
-        const page = await tablesDB.listRows({ databaseId, tableId: teamsTableId, queries });
-        const rows = (page.rows || []) as unknown as TeamRow[];
-        for (const team of rows) {
+    if (teamsTableId && standings.size) {
+      const teamIds = [...standings.keys()];
+      for (let index = 0; index < teamIds.length; index += 100) {
+        const batchIds = teamIds.slice(index, index + 100);
+        const page = await tablesDB.listRows({
+          databaseId,
+          tableId: teamsTableId,
+          queries: [Query.equal("providerId", batchIds), Query.limit(100)]
+        });
+        for (const team of (page.rows || []) as unknown as TeamRow[]) {
           if (team.providerId && standings.has(team.providerId) && team.name) {
             standings.get(team.providerId)!.teamName = team.shortName || team.name;
           }
         }
-        if (rows.length < 100) break;
-        teamCursor = (page.rows || []).at(-1)?.$id;
-        if (!teamCursor) throw new Error("Team pagination stopped because the last row had no ID.");
       }
     }
 
