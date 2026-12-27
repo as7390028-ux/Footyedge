@@ -6,6 +6,13 @@ import { getAuthenticatedMember, getTablesDB, resolveTableId } from "@/lib/appwr
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+function jsonError(message: string, status: number) {
+  return NextResponse.json(
+    { ok: false, error: message },
+    { status, headers: { "Cache-Control": "private, no-store" } }
+  );
+}
+
 type MatchRow = {
   $id: string;
   providerId?: string;
@@ -23,15 +30,15 @@ const FINISHED = new Set(["finished", "played", "matchfinished", "ft", "fulltime
 
 export async function GET(request: NextRequest) {
   const member = await getAuthenticatedMember();
-  if (!member) return NextResponse.json({ ok: false, error: "Authentication and approved membership are required." }, { status: 401 });
+  if (!member) return jsonError("Authentication and approved membership are required.", 401);
 
   const competitionKey = request.nextUrl.searchParams.get("competitionKey") || ALLOWED_COMPETITIONS[0].key;
   const competition = ALLOWED_COMPETITIONS.find(item => item.key === competitionKey);
-  if (!competition) return NextResponse.json({ ok: false, error: "Competition is outside the approved 2026/27 scope." }, { status: 400 });
+  if (!competition) return jsonError("Competition is outside the approved 2026/27 scope.", 400);
 
   const matchesTableId = resolveTableId("matches");
   const teamsTableId = resolveTableId("teams");
-  if (!matchesTableId) return NextResponse.json({ ok: false, error: "Matches table is not configured." }, { status: 500 });
+  if (!matchesTableId) return jsonError("Matches table is not configured.", 500);
 
   try {
     const { tablesDB, databaseId } = getTablesDB();
@@ -102,9 +109,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ ok: true, season: ACTIVE_SEASON, competitionKey: competition.key, competitionName: competition.name, table }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     console.error("Standings request failed.", error);
-    return NextResponse.json(
-      { ok: false, error: "Unable to calculate league table. Please try again." },
-      { status: 500, headers: { "Cache-Control": "private, no-store" } }
-    );
+    return jsonError("Unable to calculate league table. Please try again.", 500);
   }
 }
