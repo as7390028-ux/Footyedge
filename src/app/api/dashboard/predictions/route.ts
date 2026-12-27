@@ -14,6 +14,7 @@ type PredictionRow = {
   expectedGoals?: string;
   generatedAt?: string;
   methodology?: string;
+  featureSnapshot?: string;
 };
 type MatchRow = {
   providerId?: string;
@@ -49,8 +50,13 @@ export async function GET() {
       tableId: predictionsTableId,
       queries: [Query.orderDesc("generatedAt"), Query.limit(100)]
     });
-    const predictionRows = (page.rows || []) as unknown as PredictionRow[];
-    const matchIds = [...new Set(predictionRows.map(row => row.matchId).filter((id): id is string => typeof id === "string" && id.length > 0))];
+    const orderedRows = (page.rows || []) as unknown as PredictionRow[];
+    const latestByMatch = new Map<string, PredictionRow>();
+    for (const row of orderedRows) {
+      if (row.matchId && !latestByMatch.has(row.matchId)) latestByMatch.set(row.matchId, row);
+    }
+    const predictionRows = [...latestByMatch.values()];
+    const matchIds = predictionRows.map(row => row.matchId).filter((id): id is string => typeof id === "string" && id.length > 0);
     const matchMap = new Map<string, MatchRow>();
 
     for (let index = 0; index < matchIds.length; index += 100) {
@@ -88,7 +94,8 @@ export async function GET() {
         matchId: row.matchId || "",
         modelVersion: row.modelVersion || "unknown",
         generatedAt: row.generatedAt || null,
-        methodology: row.methodology || "",\n        featureSnapshot: parseJson(row.featureSnapshot),
+        methodology: row.methodology || "",
+        featureSnapshot: parseJson(row.featureSnapshot),
         competitionKey: match?.competitionKey || "",
         kickoffAt: match?.kickoffAt || null,
         homeTeamId: match?.homeTeamId || "",
