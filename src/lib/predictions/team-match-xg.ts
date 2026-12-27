@@ -38,7 +38,13 @@ function metricValue(metrics: unknown): number | null {
       if (key.trim().toLowerCase().replace(/[\s-]+/g, "_") !== "expected_goals") continue;
       const entry = parseObject(raw);
       const value = entry && Object.hasOwn(entry, "value") ? entry.value : raw;
-      const numeric = typeof value === "number" ? value : Number(value);
+      // Do not coerce null, booleans, or empty strings to zero: missing xG
+      // must remain missing rather than becoming a false zero-goal observation.
+      const numeric = typeof value === "number"
+        ? value
+        : typeof value === "string" && value.trim() !== ""
+          ? Number(value)
+          : Number.NaN;
       if (Number.isFinite(numeric) && numeric >= 0 && numeric <= 10) return numeric;
     }
   }
