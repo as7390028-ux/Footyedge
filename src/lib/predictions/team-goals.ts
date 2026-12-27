@@ -103,13 +103,17 @@ function teamSnapshot(
  */
 export function predictMatchFromResults(
   matches: CompletedMatch[],
-  fixture: { competitionKey: string; season: string; homeTeamId: string; awayTeamId: string }
+  fixture: { competitionKey: string; season: string; homeTeamId: string; awayTeamId: string; kickoffAt: string }
 ): MatchPrediction | null {
   if (fixture.season !== ACTIVE_SEASON || !fixture.competitionKey ||
       !fixture.homeTeamId || !fixture.awayTeamId ||
       fixture.homeTeamId === fixture.awayTeamId) return null;
 
+  const cutoff = Date.parse(fixture.kickoffAt);
+  if (!Number.isFinite(cutoff)) return null;
+
   const training = matches.filter(match =>
+    Number.isFinite(Date.parse(match.kickoffAt)) && Date.parse(match.kickoffAt) < cutoff &&
     match.season === ACTIVE_SEASON &&
     match.competitionKey === fixture.competitionKey &&
     match.homeTeamId !== match.awayTeamId &&
