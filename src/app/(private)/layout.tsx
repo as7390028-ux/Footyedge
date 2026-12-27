@@ -8,13 +8,17 @@ export default async function PrivateLayout({ children }: Readonly<{ children: R
 
   if (!endpoint || !projectId || !process.env.APPWRITE_API_KEY) redirect("/login");
 
-  const helpers = createNextServerHelpers({ endpoint, projectId });
-  const user = await helpers.getLoggedInUser();
-  if (!user) redirect("/login");
+  try {
+    const helpers = createNextServerHelpers({ endpoint, projectId });
+    const user = await helpers.getLoggedInUser();
+    if (!user) redirect("/login");
 
-  const labels: string[] = Array.isArray(user.labels) ? user.labels : [];
-  const hasApprovedRole = Object.values(ROLE_LABELS).some(label => labels.includes(label));
-  if (!hasApprovedRole) redirect("/access-pending");
+    const labels: string[] = Array.isArray(user.labels) ? user.labels : [];
+    const hasApprovedRole = Object.values(ROLE_LABELS).some(label => labels.includes(label));
+    if (!hasApprovedRole) redirect("/access-pending");
 
-  return <>{children}</>;
+    return <>{children}</>;
+  } catch {
+    redirect("/login");
+  }
 }
